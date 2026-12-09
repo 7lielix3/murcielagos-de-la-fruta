@@ -36,6 +36,7 @@ export function useGameController() {
           blender: {
             inProgress: null,
             isPaused: false,
+            isBlockedFromStarting: false,
           },
           completedDrinks: [],
           hasPesticide: false,
