@@ -532,7 +532,9 @@ export const CardArtwork: React.FC<CardArtworkProps> = ({
 
   return (
     <div
-      className={`relative flex items-center justify-center overflow-hidden rounded-lg bg-[#102019] shadow-inner ${className}`}
+      className={`relative flex items-center justify-center overflow-hidden rounded-lg ${
+        loadStage === 'fallback' ? 'bg-[#102019] shadow-inner' : ''
+      } ${className}`}
       data-card-asset={assetId}
     >
       {loadStage !== 'fallback' ? (

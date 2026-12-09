@@ -50,6 +50,16 @@
     );
 }
 
+/* Fondo cálido rústico de bosque nocturno y madera para el Menú Principal */
+.wood-forest-surface {
+  background-color: #1f140c;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(31, 58, 36, 0.72) 0%, transparent 62%),
+    radial-gradient(ellipse at 15% 85%, rgba(158, 103, 48, 0.22) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 90%, rgba(247, 220, 180, 0.08) 0%, transparent 50%),
+    linear-gradient(180deg, #1b2d1f 0%, #2b1d12 52%, #1d130b 100%);
+}
+
 .card-elevated {
   box-shadow:
     0 6px 16px -6px rgba(0, 0, 0, 0.65),

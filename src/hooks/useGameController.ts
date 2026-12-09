@@ -6,20 +6,59 @@ import {
   getActivePlayer,
   getExpectedActorId,
 } from '../engine/index.ts';
-import type { GameCommand, GameState } from '../engine/types.ts';
+import type { GameCommand, GameState, PlayerState } from '../engine/types.ts';
 
 export type BotSpeed = 'normal' | 'fast';
+export type BotCount = 2 | 3;
 
 export function useGameController() {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [botSpeed, setBotSpeed] = useState<BotSpeed>('normal');
+  const [botCount, setBotCount] = useState<BotCount>(2);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const startNewGame = useCallback((humanName = 'Tú') => {
-    const fresh = createInitialGame({ humanName: humanName.trim() || 'Tú' });
-    setGameState(fresh);
-    setErrorMessage(null);
-  }, []);
+  const startNewGame = useCallback(
+    (humanName = 'Tú', selectedBotCount?: BotCount) => {
+      const count = selectedBotCount ?? botCount;
+      setBotCount(count);
+      const fresh = createInitialGame({ humanName: humanName.trim() || 'Tú' });
+
+      if (count === 3) {
+        const startingFruit = fresh.fruitDeck.pop();
+        const extraBot: PlayerState = {
+          id: 'bot_3',
+          name: 'Pteropo (Bot 3)',
+          isBot: true,
+          botPersonality: 'tactical',
+          tableFruits: startingFruit ? [startingFruit] : [],
+          hand: [],
+          hasPermanentBlender: true,
+          blender: {
+            inProgress: null,
+            isPaused: false,
+          },
+          completedDrinks: [],
+          hasPesticide: false,
+          hasThirst: false,
+          skipNextTurn: false,
+          pendingBonusFruits: 0,
+        };
+        fresh.players.push(extraBot);
+        fresh.log.push({
+          id: `log_extra_bot_${fresh.nextIdCounter++}`,
+          turn: fresh.turnNumber,
+          round: fresh.roundNumber,
+          category: 'system',
+          message: `🦇 ${extraBot.name} se une a la mesa (modo 3 bots).`,
+          actorId: extraBot.id,
+        });
+      }
+
+      setGameState(fresh);
+      setErrorMessage(null);
+    },
+    [botCount],
+  );
 
   const returnToTitle = useCallback(() => {
     setGameState(null);
@@ -94,6 +133,8 @@ export function useGameController() {
     gameState,
     botSpeed,
     setBotSpeed,
+    botCount,
+    setBotCount,
     errorMessage,
     clearError: () => setErrorMessage(null),
     startNewGame,

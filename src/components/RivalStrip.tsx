@@ -23,9 +23,11 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
   return (
     <section
       aria-label="Mesa de los Bots Rivales"
-      className="grid grid-cols-2 gap-2 px-2.5 pt-2 sm:gap-3 sm:px-4"
+      className={`grid gap-2 px-2.5 pt-2 sm:gap-3 sm:px-4 ${
+        bots.length >= 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
+      }`}
     >
-      {bots.map((bot) => {
+      {bots.map((bot, idx) => {
         const pts = getPlayerPoints(bot);
         const isTurn = activePlayerId === bot.id;
         const isResponding = expectedActorId === bot.id;
@@ -40,6 +42,8 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
             key={bot.id}
             id={`rival-panel-${bot.id}`}
             className={`rounded-xl border p-2.5 transition ${
+              bots.length === 3 && idx === 2 ? 'col-span-2 sm:col-span-1' : ''
+            } ${
               isTurn || isResponding
                 ? 'border-amber-400/80 bg-[#152a21] shadow-md'
                 : 'border-emerald-900/70 bg-[#0e1c16]'
