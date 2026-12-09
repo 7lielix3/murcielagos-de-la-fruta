@@ -29,7 +29,7 @@ export function useGameController() {
           id: 'bot_3',
           name: 'Pteropo (Bot 3)',
           isBot: true,
-          botPersonality: 'tactical',
+          botProfile: 'tactical',
           tableFruits: startingFruit ? [startingFruit] : [],
           hand: [],
           hasPermanentBlender: true,
