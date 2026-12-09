@@ -1,0 +1,186 @@
+import React, { useState } from 'react';
+import { GameLogDrawer } from './components/GameLogDrawer.tsx';
+import { GameModalsHub, InspectedCardContext } from './components/modals/GameModalsHub.tsx';
+import { PlayerHandDock } from './components/PlayerHandDock.tsx';
+import { PlayerTableZone } from './components/PlayerTableZone.tsx';
+import { RivalStrip } from './components/RivalStrip.tsx';
+import { RulesModal } from './components/RulesModal.tsx';
+import { StartScreen } from './components/StartScreen.tsx';
+import { TableCenterBar } from './components/TableCenterBar.tsx';
+import { useGameController } from './hooks/useGameController.ts';
+
+export const App: React.FC = () => {
+  const {
+    gameState,
+    botSpeed,
+    setBotSpeed,
+    errorMessage,
+    clearError,
+    startNewGame,
+    returnToTitle,
+    dispatchCommand,
+    humanPlayer,
+    botPlayers,
+    activePlayer,
+    expectedActorId,
+    isHumanMainTurn,
+  } = useGameController();
+
+  const [isBlenderOpen, setIsBlenderOpen] = useState(false);
+  const [isLogOpenMobile, setIsLogOpenMobile] = useState(false);
+  const [isRulesOpen, setIsRulesOpen] = useState(false);
+  const [inspectedCard, setInspectedCard] = useState<InspectedCardContext | null>(null);
+
+  if (!gameState || !humanPlayer || !activePlayer) {
+    return (
+      <>
+        <StartScreen
+          botSpeed={botSpeed}
+          onChangeBotSpeed={setBotSpeed}
+          onStartGame={startNewGame}
+          onOpenRules={() => setIsRulesOpen(true)}
+        />
+        <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+      </>
+    );
+  }
+
+  return (
+    <div className="canopy-surface flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden">
+      {/* Columna principal del tablero mobile-first */}
+      <main className="flex min-w-0 flex-1 flex-col justify-between lg:overflow-y-auto">
+        <div>
+          {/* Barra superior accesible con h1 único en partida */}
+          <header className="flex items-center justify-between gap-2 border-b border-emerald-900/60 bg-[#08100d]/90 px-3 py-2 sm:px-4">
+            <h1 className="truncate font-display text-sm font-bold text-amber-300 sm:text-base">
+              Murciélagos de la Fruta
+            </h1>
+            <div className="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap">
+              <span className="font-mono text-[11px] text-emerald-300">
+                Ronda {gameState.roundNumber}
+              </span>
+              <span className="rounded-md bg-emerald-950 px-2 py-0.5 font-semibold text-amber-200">
+                Turno: {activePlayer.name}
+              </span>
+            </div>
+          </header>
+
+          {/* Alerta de error de regla en caso de selección inválida */}
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mx-2.5 mt-2 flex items-center justify-between rounded-xl border border-rose-500/60 bg-rose-950/80 px-3 py-2 text-xs text-rose-100 sm:mx-4"
+            >
+              <span>{errorMessage}</span>
+              <button
+                type="button"
+                onClick={clearError}
+                className="ml-2 font-bold text-rose-200"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {/* Rivales (2 Bots) */}
+          <RivalStrip
+            bots={botPlayers}
+            activePlayerId={activePlayer.id}
+            expectedActorId={expectedActorId}
+          />
+
+          {/* Mazos centrales, Reserva Mega Frutas y último evento */}
+          <TableCenterBar
+            state={gameState}
+            onOpenLog={() => setIsLogOpenMobile((prev) => !prev)}
+            onOpenRules={() => setIsRulesOpen(true)}
+            onRestart={returnToTitle}
+          />
+
+          {/* Mesa visible del Jugador Humano */}
+          <PlayerTableZone
+            player={humanPlayer}
+            isHumanMainTurn={isHumanMainTurn}
+            onOpenBlenderSheet={() => setIsBlenderOpen(true)}
+            onDrinkJuice={(drinkInstanceId, reward) =>
+              dispatchCommand({
+                type: 'DRINK_JUICE_ACTION',
+                playerId: humanPlayer.id,
+                drinkInstanceId,
+                reward,
+              })
+            }
+          />
+        </div>
+
+        {/* Mano oculta del Jugador Humano */}
+        <PlayerHandDock
+          state={gameState}
+          human={humanPlayer}
+          isHumanMainTurn={isHumanMainTurn}
+          onRevealBlindCard={(cardInstanceId) =>
+            dispatchCommand({
+              type: 'REVEAL_BLIND_CARD',
+              playerId: humanPlayer.id,
+              cardInstanceId,
+            })
+          }
+          onSkipBlindReveal={() =>
+            dispatchCommand({
+              type: 'SKIP_BLIND_REVEAL',
+              playerId: humanPlayer.id,
+            })
+          }
+          onPlayObject={(cardInstanceId, payload) =>
+            dispatchCommand({
+              type: 'PLAY_OBJECT',
+              playerId: humanPlayer.id,
+              cardInstanceId,
+              payload,
+            })
+          }
+          onPassTurn={() =>
+            dispatchCommand({
+              type: 'PASS_TURN',
+              playerId: humanPlayer.id,
+            })
+          }
+        />
+      </main>
+
+      {/* Registro de Eventos (Game Log) */}
+      <GameLogDrawer
+        entries={gameState.log}
+        isOpenMobile={isLogOpenMobile}
+        onCloseMobile={() => setIsLogOpenMobile(false)}
+      />
+
+      {/* Hub de Modales Interactivos (Reacciones, Selección de Objetivos, Blender, Fin de Partida) */}
+      <GameModalsHub
+        state={gameState}
+        human={humanPlayer}
+        isHumanMainTurn={isHumanMainTurn}
+        isBlenderOpen={isBlenderOpen}
+        onCloseBlender={() => setIsBlenderOpen(false)}
+        inspectedCard={inspectedCard}
+        onCloseInspectedCard={() => setInspectedCard(null)}
+        onDispatch={dispatchCommand}
+        onPlayAgain={() => startNewGame(humanPlayer.name)}
+        onOpenLog={() => setIsLogOpenMobile(true)}
+        onPlayObject={(cardInstanceId, payload) =>
+          dispatchCommand({
+            type: 'PLAY_OBJECT',
+            playerId: humanPlayer.id,
+            cardInstanceId,
+            payload,
+          })
+        }
+      />
+
+      {/* Guía de Reglas y Cartas */}
+      <RulesModal isOpen={isRulesOpen} onClose={() => setIsRulesOpen(false)} />
+    </div>
+  );
+};
+
+export default App;
