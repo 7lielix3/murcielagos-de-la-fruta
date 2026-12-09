@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { AlertCircle, ArrowLeft, Play } from 'lucide-react';
 import {
   DRINK_RECIPES,
   FRUIT_NAMES,
@@ -25,6 +27,12 @@ interface PlayerHandDockProps {
   onPassTurn: () => void;
 }
 
+interface CardPlayability {
+  canPlay: boolean;
+  reason?: string;
+  needsTargetStep: boolean;
+}
+
 export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
   state,
   human,
@@ -35,6 +43,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
   onPassTurn,
 }) => {
   const [inspectedCard, setInspectedCard] = useState<HandObjectCard | null>(null);
+  const [isSelectingTarget, setIsSelectingTarget] = useState(false);
 
   // Estados auxiliares del selector de objetivo
   const [selectedOwnFruitId, setSelectedOwnFruitId] = useState<string>('');
@@ -53,6 +62,137 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
   const vulnerableRivals = rivals.filter((r) => !r.hasPesticide);
   const searchableDeckFruits = getSearchableFruitTypesInDeck(state);
 
+  const getCardPlayability = (card: HandObjectCard): CardPlayability => {
+    const meta = OBJECT_CARD_META[card.type];
+    if (!isHumanMainTurn) {
+      return {
+        canPlay: false,
+        reason: 'Espera a tu turno de acción principal para jugar esta carta.',
+        needsTargetStep: false,
+      };
+    }
+    if (!meta.playableOnTurn) {
+      return {
+        canPlay: false,
+        reason:
+          card.type === 'bateria'
+            ? 'Carta de Reacción: se ofrece automáticamente ante Tormenta Eléctrica o Desconexión.'
+            : 'Ingrediente: úsalo desde el botón "Licuar" en tu mesa.',
+        needsTargetStep: false,
+      };
+    }
+
+    switch (card.type) {
+      case 'fertilizante':
+      case 'pesticida':
+      case 'tormenta_electrica':
+      case 'golpe_calor':
+        return { canPlay: true, needsTargetStep: false };
+
+      case 'abono':
+        return human.tableFruits.length > 0
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'Necesitas al menos 1 fruta en tu mesa para descartar con Abono.',
+              needsTargetStep: true,
+            };
+
+      case 'hormonas_vegetales':
+        return state.megaFruitReserve.length > 0
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'No quedan Mega Frutas disponibles en la reserva.',
+              needsTargetStep: true,
+            };
+
+      case 'raiz_abundancia':
+        return { canPlay: true, needsTargetStep: true };
+
+      case 'ajo':
+        return vulnerableRivals.some((r) => r.blender.inProgress !== null)
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'Ningún rival vulnerable tiene una bebida en proceso ahora (también bloquea Vampiro como Reacción).',
+              needsTargetStep: true,
+            };
+
+      case 'desconexion':
+        return vulnerableRivals.some(
+          (r) => r.blender.inProgress !== null && !r.blender.isPaused,
+        )
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'Ningún rival vulnerable tiene una licuadora activa para pausar.',
+              needsTargetStep: true,
+            };
+
+      case 'plaga':
+      case 'mosca_fruta':
+      case 'moho':
+        return vulnerableRivals.some((r) => r.tableFruits.length > 0)
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'No hay rivales vulnerables con frutas visibles en su mesa.',
+              needsTargetStep: true,
+            };
+
+      case 'cambio':
+      case 'trueque':
+        if (human.tableFruits.length === 0) {
+          return {
+            canPlay: false,
+            reason: 'Necesitas al menos 1 fruta propia en tu mesa para intercambiar.',
+            needsTargetStep: true,
+          };
+        }
+        return vulnerableRivals.some((r) => r.tableFruits.length > 0)
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'Ningún rival vulnerable tiene frutas visibles para intercambiar.',
+              needsTargetStep: true,
+            };
+
+      case 'rata_ciega':
+        return vulnerableRivals.some((r) => r.hand.length > 0)
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'Ningún rival vulnerable tiene cartas en su mano.',
+              needsTargetStep: true,
+            };
+
+      case 'vampiro':
+        return vulnerableRivals.length > 0
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'Todos los rivales están protegidos con Pesticida.',
+              needsTargetStep: true,
+            };
+
+      case 'ecolocalizacion': {
+        const hasOwnBlind = human.hand.some((c) => c.hiddenForOwner);
+        const hasRivalHand = rivals.some((r) => r.hand.length > 0);
+        return hasOwnBlind || hasRivalHand
+          ? { canPlay: true, needsTargetStep: true }
+          : {
+              canPlay: false,
+              reason: 'No hay cartas ocultas que revelar o espiar en este momento.',
+              needsTargetStep: true,
+            };
+      }
+
+      default:
+        return { canPlay: false, reason: 'Carta no jugable ahora.', needsTargetStep: false };
+    }
+  };
+
   const openCardInspector = (card: HandObjectCard) => {
     if (isBlindRevealPhase && card.hiddenForOwner) {
       onRevealBlindCard(card.instanceId);
@@ -61,6 +201,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
     if (card.hiddenForOwner) return;
 
     setInspectedCard(card);
+    setIsSelectingTarget(false);
     setSelectedOwnFruitId(human.tableFruits[0]?.instanceId ?? '');
     const defaultVulnRival =
       vulnerableRivals.find((r) => r.tableFruits.length > 0) ??
@@ -75,12 +216,31 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
     setSelectedDeckFruit(searchableDeckFruits[0] ?? '');
   };
 
-  const closeInspector = () => setInspectedCard(null);
+  const closeInspector = () => {
+    setInspectedCard(null);
+    setIsSelectingTarget(false);
+  };
 
   const submitPlay = (payload: PlayObjectPayload) => {
     if (!inspectedCard) return;
     onPlayObject(inspectedCard.instanceId, payload);
     closeInspector();
+  };
+
+  const handlePrimaryPlayClick = (card: HandObjectCard, playability: CardPlayability) => {
+    if (!playability.canPlay) return;
+    if (!playability.needsTargetStep) {
+      if (
+        card.type === 'fertilizante' ||
+        card.type === 'pesticida' ||
+        card.type === 'tormenta_electrica' ||
+        card.type === 'golpe_calor'
+      ) {
+        submitPlay({ objectType: card.type });
+      }
+      return;
+    }
+    setIsSelectingTarget(true);
   };
 
   const renderTargetControls = (card: HandObjectCard) => {
@@ -573,25 +733,28 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
     }
   };
 
+  const totalCards = human.hand.length;
+  const inspectedPlayability = inspectedCard ? getCardPlayability(inspectedCard) : null;
+
   return (
     <>
       <section
         aria-label="Tu mano oculta de objetos"
-        className="mt-auto border-t border-emerald-900/70 bg-[#09130f]/95 px-2.5 pt-2.5 pb-4 sm:px-4"
+        className="mt-auto border-t border-[#9e6730]/40 bg-[#140d08]/95 px-2.5 pt-2.5 pb-4 sm:px-4"
       >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div>
-            <span className="text-xs font-bold text-amber-200">
-              Tu Mano de Objetos ({human.hand.length})
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-xs font-bold text-[#f7dcb4]">
+              Tu Mano ({human.hand.length})
             </span>
             {isBlindRevealPhase ? (
-              <span className="ml-2 rounded bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-stone-950">
+              <span className="ml-2 inline-block rounded bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-stone-950">
                 Toca 1 carta oculta para revelarla gratis
               </span>
             ) : (
-              <span className="ml-2 text-[11px] text-stone-400">
+              <span className="ml-2 text-[11px] text-amber-200/65">
                 {isHumanMainTurn
-                  ? 'Tu turno: juega 1 objeto, licúa o pasa'
+                  ? 'Toca una carta para inspeccionarla'
                   : 'Turno de los Bots...'}
               </span>
             )}
@@ -602,7 +765,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
               id="btn-skip-blind-reveal"
               type="button"
               onClick={onSkipBlindReveal}
-              className="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-200"
+              className="min-h-[38px] shrink-0 rounded-xl border border-emerald-700 px-3 text-xs font-semibold text-emerald-200"
             >
               Saltar
             </button>
@@ -612,9 +775,9 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
               type="button"
               disabled={!isHumanMainTurn}
               onClick={onPassTurn}
-              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+              className={`min-h-[38px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition ${
                 isHumanMainTurn
-                  ? 'border border-emerald-700 bg-[#13261f] text-stone-100 hover:bg-emerald-900/60'
+                  ? 'border border-[#9e6730]/60 bg-[#2a1b10] text-[#f7dcb4] hover:bg-[#3b2617]'
                   : 'cursor-not-allowed bg-stone-900 text-stone-600'
               }`}
             >
@@ -623,103 +786,251 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
           )}
         </div>
 
-        {/* Carrusel horizontal táctil de cartas en mano */}
-        {human.hand.length === 0 ? (
-          <div className="py-4 text-center text-xs italic text-stone-500">
+        {/* Mano en Abanico Curvo (Arc Fan) con animaciones de robo, descarte y volteo 3D */}
+        {totalCards === 0 ? (
+          <div className="py-6 text-center text-xs italic text-stone-500">
             No tienes cartas de objeto en tu mano.
           </div>
         ) : (
-          <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
-            {human.hand.map((card) => {
-              if (card.hiddenForOwner) {
-                return (
-                  <button
-                    key={card.instanceId}
-                    type="button"
-                    onClick={() => openCardInspector(card)}
-                    className={`flex w-22 shrink-0 flex-col items-center rounded-xl border p-1.5 transition ${
-                      isBlindRevealPhase
-                        ? 'border-amber-400 bg-amber-500/15 ring-2 ring-amber-400/50 animate-pulse'
-                        : 'border-stone-700 bg-[#12181b]'
-                    }`}
-                  >
-                    <CardArtwork assetId="dorso_objeto" className="h-24 w-18" />
-                    <span className="mt-1 text-[10px] font-bold text-amber-300">
-                      {isBlindRevealPhase ? 'Revelar gratis' : 'Oculta (Rata)'}
-                    </span>
-                  </button>
-                );
-              }
+          <div className="relative flex min-h-[154px] items-end justify-center overflow-x-auto overflow-y-visible px-4 pt-5 pb-2 no-scrollbar">
+            <div className="flex items-end justify-center">
+              <AnimatePresence mode="popLayout">
+                {human.hand.map((card, index) => {
+                  const mid = (totalCards - 1) / 2;
+                  const offset = index - mid;
+                  const angleStep =
+                    totalCards <= 1 ? 0 : Math.min(8.5, 34 / Math.max(1, totalCards - 1));
+                  const rotateDeg = offset * angleStep;
+                  const arcY = Math.abs(offset) * Math.abs(offset) * 3.6;
+                  const overlapPx =
+                    totalCards <= 3 ? -6 : totalCards <= 5 ? -16 : totalCards <= 7 ? -24 : -30;
+                  const isSelected = inspectedCard?.instanceId === card.instanceId;
+                  const meta = OBJECT_CARD_META[card.type];
+                  const isActionPlayable =
+                    !card.hiddenForOwner && isHumanMainTurn && meta.playableOnTurn;
 
-              const meta = OBJECT_CARD_META[card.type];
-              const isActionPlayable = isHumanMainTurn && meta.playableOnTurn;
+                  return (
+                    <motion.div
+                      key={card.instanceId}
+                      layout
+                      initial={{ opacity: 0, y: 48, scale: 0.7, rotate: -14 }}
+                      animate={{
+                        opacity: 1,
+                        y: isSelected ? -24 : arcY,
+                        scale: isSelected ? 1.08 : 1,
+                        rotate: isSelected ? 0 : rotateDeg,
+                        zIndex: isSelected ? 40 : index + 1,
+                      }}
+                      exit={{
+                        opacity: 0,
+                        y: -72,
+                        scale: 0.72,
+                        rotate: 10,
+                        transition: { duration: 0.24, ease: 'easeIn' },
+                      }}
+                      whileHover={!isSelected ? { y: arcY - 12, scale: 1.05, zIndex: 35 } : undefined}
+                      transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                      style={{
+                        marginLeft: index === 0 ? 0 : overlapPx,
+                        transformOrigin: 'bottom center',
+                        perspective: 800,
+                      }}
+                      className="relative shrink-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openCardInspector(card)}
+                        aria-label={
+                          card.hiddenForOwner
+                            ? isBlindRevealPhase
+                              ? 'Revelar carta oculta gratis'
+                              : 'Carta oculta por Rata Ciega'
+                            : `Inspeccionar ${meta.name}`
+                        }
+                        className="block w-[78px] sm:w-[88px] focus:outline-none"
+                      >
+                        {/* Contenedor 3D para volteo rotateY (Rata Ciega / Ecolocalización) */}
+                        <motion.div
+                          animate={{ rotateY: card.hiddenForOwner ? 180 : 0 }}
+                          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                          style={{ transformStyle: 'preserve-3d' }}
+                          className="relative aspect-[2/3] w-full"
+                        >
+                          {/* Cara frontal (arte de la carta) */}
+                          <div
+                            style={{ backfaceVisibility: 'hidden' }}
+                            className={`absolute inset-0 rounded-xl transition ${
+                              isSelected
+                                ? 'ring-2 ring-amber-400 shadow-[0_12px_28px_rgba(245,158,11,0.45)]'
+                                : isActionPlayable
+                                  ? 'ring-1 ring-emerald-400/50 shadow-lg'
+                                  : 'opacity-95 shadow-md'
+                            }`}
+                          >
+                            <CardArtwork
+                              assetId={card.type}
+                              alt={meta.name}
+                              className="h-full w-full"
+                            />
+                          </div>
 
-              return (
-                <button
-                  key={card.instanceId}
-                  type="button"
-                  onClick={() => openCardInspector(card)}
-                  className={`flex w-24 shrink-0 flex-col items-center rounded-xl border p-1.5 text-center transition active:scale-[0.98] ${
-                    isActionPlayable
-                      ? 'border-emerald-600/80 bg-[#12261e] hover:border-amber-400'
-                      : 'border-emerald-900/70 bg-[#0d1b15] opacity-90'
-                  }`}
-                >
-                  <CardArtwork assetId={card.type} className="h-24 w-18" />
-                  <span className="mt-1 w-full truncate text-[11px] font-bold text-stone-100">
-                    {meta.name}
-                  </span>
-                  <span className="text-[9px] font-semibold text-amber-300/90">
-                    {meta.usageBadge}
-                  </span>
-                </button>
-              );
-            })}
+                          {/* Cara trasera (Rata Ciega) */}
+                          <div
+                            style={{
+                              backfaceVisibility: 'hidden',
+                              transform: 'rotateY(180deg)',
+                            }}
+                            className={`absolute inset-0 rounded-xl ${
+                              isBlindRevealPhase
+                                ? 'ring-2 ring-amber-400 animate-pulse shadow-[0_0_20px_rgba(251,191,36,0.55)]'
+                                : 'ring-1 ring-stone-600 shadow-md'
+                            }`}
+                          >
+                            <CardArtwork
+                              assetId="dorso_objeto"
+                              alt="Dorso de objeto"
+                              className="h-full w-full"
+                            />
+                            {isBlindRevealPhase && (
+                              <span className="absolute inset-x-1 bottom-1 rounded-md bg-amber-500/95 px-1 py-0.5 text-center text-[9px] font-extrabold text-stone-950 shadow">
+                                Revelar
+                              </span>
+                            )}
+                          </div>
+                        </motion.div>
+                      </button>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+            </div>
           </div>
         )}
       </section>
 
-      {/* Inspector / Selector de Objetivo de Carta de Objeto */}
-      {inspectedCard && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-t-2xl border border-emerald-800 bg-[#0d1a15] p-4 shadow-2xl sm:rounded-2xl">
-            <div className="flex items-start gap-3.5 pb-3 border-b border-emerald-900/60">
-              <CardArtwork
-                assetId={inspectedCard.type}
-                className="h-24 w-18 shrink-0"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-lg font-bold text-amber-300">
+      {/* Inspección ampliada al centro-abajo (NO juega de inmediato) */}
+      <AnimatePresence>
+        {inspectedCard && inspectedPlayability && (
+          <motion.div
+            key="hand-inspector-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeInspector}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 pb-4 backdrop-blur-xs sm:p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Inspección de ${OBJECT_CARD_META[inspectedCard.type].name}`}
+          >
+            <motion.div
+              key={inspectedCard.instanceId}
+              initial={{ y: 56, opacity: 0, scale: 0.92 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: 48, opacity: 0, scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 340, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-[#9e6730]/60 bg-[#22160d] p-4 shadow-2xl sm:p-5"
+            >
+              {!isSelectingTarget ? (
+                /* Paso 1: Carta ampliada con arte completo + "Jugar carta" y "Volver" */
+                <div className="flex flex-col items-center text-center">
+                  <motion.div
+                    initial={{ y: 18, scale: 0.9 }}
+                    animate={{ y: 0, scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                    className="mb-3"
+                  >
+                    <CardArtwork
+                      assetId={inspectedCard.type}
+                      alt={OBJECT_CARD_META[inspectedCard.type].name}
+                      className="aspect-[2/3] w-44 sm:w-48"
+                    />
+                  </motion.div>
+
+                  <span className="rounded-lg border border-[#9e6730]/40 bg-[#322013] px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                    {OBJECT_CARD_META[inspectedCard.type].usageBadge}
+                  </span>
+                  <h3 className="mt-1 font-display text-xl font-bold text-[#f7dcb4]">
                     {OBJECT_CARD_META[inspectedCard.type].name}
                   </h3>
-                  <button
-                    type="button"
-                    onClick={closeInspector}
-                    className="rounded-lg bg-emerald-950 px-2.5 py-1 text-xs font-semibold text-emerald-200"
-                  >
-                    Cerrar
-                  </button>
-                </div>
-                <span className="mt-0.5 inline-block rounded bg-emerald-950 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-                  {OBJECT_CARD_META[inspectedCard.type].usageBadge}
-                </span>
-                <p className="mt-1.5 text-xs leading-relaxed text-stone-300">
-                  {OBJECT_CARD_META[inspectedCard.type].description}
-                </p>
-              </div>
-            </div>
+                  <p className="mt-1 text-xs leading-relaxed text-amber-100/85">
+                    {OBJECT_CARD_META[inspectedCard.type].description}
+                  </p>
 
-            <div className="mt-3.5 max-h-[52vh] overflow-y-auto">
-              {renderTargetControls(inspectedCard)}
-            </div>
-          </div>
-        </div>
-      )}
+                  {/* Aviso claro si no tiene objetivos válidos o no se puede jugar */}
+                  {!inspectedPlayability.canPlay && inspectedPlayability.reason && (
+                    <div className="mt-3 flex w-full items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-left text-xs text-amber-200">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                      <span>{inspectedPlayability.reason}</span>
+                    </div>
+                  )}
+
+                  {/* Dos botones claros: Jugar carta y Volver */}
+                  <div className="mt-4 grid w-full grid-cols-2 gap-2.5">
+                    <button
+                      id="btn-inspector-back"
+                      type="button"
+                      onClick={closeInspector}
+                      className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#9e6730]/55 bg-[#312014] px-4 text-sm font-bold text-[#f7dcb4] transition hover:bg-[#412b1b] active:scale-[0.98]"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      Volver
+                    </button>
+                    <button
+                      id="btn-inspector-play"
+                      type="button"
+                      disabled={!inspectedPlayability.canPlay}
+                      onClick={() => handlePrimaryPlayClick(inspectedCard, inspectedPlayability)}
+                      className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-extrabold transition active:scale-[0.98] ${
+                        inspectedPlayability.canPlay
+                          ? 'bg-amber-500 text-stone-950 shadow-lg hover:bg-amber-400'
+                          : 'cursor-not-allowed bg-stone-800 text-stone-500'
+                      }`}
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      Jugar carta
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Paso 2: Selección de objetivo para cartas dirigidas */
+                <div>
+                  <div className="flex items-center justify-between gap-2 border-b border-[#9e6730]/35 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <CardArtwork
+                        assetId={inspectedCard.type}
+                        alt={OBJECT_CARD_META[inspectedCard.type].name}
+                        className="h-14 w-10 shrink-0"
+                        compact
+                      />
+                      <div>
+                        <h3 className="font-display text-base font-bold text-[#f7dcb4]">
+                          {OBJECT_CARD_META[inspectedCard.type].name}
+                        </h3>
+                        <p className="text-[11px] text-amber-200/75">
+                          Elige el objetivo para aplicar el efecto
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsSelectingTarget(false)}
+                      className="flex min-h-[40px] items-center gap-1 rounded-xl border border-[#9e6730]/45 bg-[#312014] px-3 text-xs font-bold text-[#f7dcb4]"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      Volver
+                    </button>
+                  </div>
+
+                  <div className="mt-3.5 max-h-[52vh] overflow-y-auto">
+                    {renderTargetControls(inspectedCard)}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 };

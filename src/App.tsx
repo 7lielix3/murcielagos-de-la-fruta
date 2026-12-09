@@ -105,6 +105,7 @@ export const App: React.FC = () => {
 
                 {/* Rivales (2 o 3 Bots) */}
                 <RivalStrip
+                  state={gameState!}
                   bots={botPlayers}
                   activePlayerId={activePlayer!.id}
                   expectedActorId={expectedActorId}
@@ -120,6 +121,7 @@ export const App: React.FC = () => {
 
                 {/* Mesa visible del Jugador Humano */}
                 <PlayerTableZone
+                  state={gameState!}
                   player={humanPlayer!}
                   isHumanMainTurn={isHumanMainTurn}
                   onOpenBlenderSheet={() => setIsBlenderOpen(true)}

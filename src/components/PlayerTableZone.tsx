@@ -6,10 +6,12 @@ import {
 } from '../engine/constants.ts';
 import { getBlindCardCount, getPlayerPoints } from '../engine/gameEngine.ts';
 import { findAvailableRecipesForPlayer } from '../engine/recipes.ts';
-import type { JuiceDrawReward, PlayerState } from '../engine/types.ts';
+import type { GameState, JuiceDrawReward, PlayerState } from '../engine/types.ts';
+import { BatAvatar, getPlayerBatExpression } from './BatAvatar.tsx';
 import { CardArtwork } from './CardArtwork.tsx';
 
 interface PlayerTableZoneProps {
+  state: GameState;
   player: PlayerState;
   isHumanMainTurn: boolean;
   onOpenBlenderSheet: () => void;
@@ -17,6 +19,7 @@ interface PlayerTableZoneProps {
 }
 
 export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
+  state,
   player,
   isHumanMainTurn,
   onOpenBlenderSheet,
@@ -32,6 +35,7 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
     job === null &&
     !player.blender.isBlockedFromStarting &&
     availableRecipes.length > 0;
+  const batExpression = getPlayerBatExpression(player, state);
 
   return (
     <>
@@ -45,15 +49,18 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
       >
         {/* Cabecera de tu mesa */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span
-              className={`inline-block h-2.5 w-2.5 rounded-full ${
-                isHumanMainTurn ? 'bg-amber-400 animate-pulse' : 'bg-emerald-700'
-              }`}
-            />
-            <h2 className="font-display text-base font-bold text-stone-100">
-              {player.name} <span className="text-xs font-normal text-emerald-300">(Tu Mesa)</span>
-            </h2>
+          <div className="flex items-center gap-2.5">
+            <BatAvatar expression={batExpression} size="md" alt={player.name} />
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-block h-2.5 w-2.5 rounded-full ${
+                  isHumanMainTurn ? 'bg-amber-400 animate-pulse' : 'bg-emerald-700'
+                }`}
+              />
+              <h2 className="font-display text-base font-bold text-stone-100">
+                {player.name} <span className="text-xs font-normal text-emerald-300">(Tu Mesa)</span>
+              </h2>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">

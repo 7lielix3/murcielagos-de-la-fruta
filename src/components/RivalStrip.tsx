@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import {
   DRINK_RECIPES,
   FRUIT_NAMES,
@@ -6,16 +7,19 @@ import {
   POINTS_TO_WIN,
 } from '../engine/constants.ts';
 import { getBlindCardCount, getPlayerPoints } from '../engine/gameEngine.ts';
-import type { PlayerState } from '../engine/types.ts';
+import type { GameState, PlayerState } from '../engine/types.ts';
+import { BatAvatar, getPlayerBatExpression } from './BatAvatar.tsx';
 import { CardArtwork } from './CardArtwork.tsx';
 
 interface RivalStripProps {
+  state: GameState;
   bots: PlayerState[];
   activePlayerId: string;
   expectedActorId: string | null;
 }
 
 export const RivalStrip: React.FC<RivalStripProps> = ({
+  state,
   bots,
   activePlayerId,
   expectedActorId,
@@ -36,6 +40,7 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
         const spiedCards = bot.hand.filter((c) =>
           c.knownToPlayerIds.includes('human'),
         );
+        const batExpression = getPlayerBatExpression(bot, state);
 
         return (
           <article
@@ -49,17 +54,22 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
                 : 'border-emerald-900/70 bg-[#0e1c16]'
             }`}
           >
-            {/* Cabecera Nombre + Puntos */}
-            <div className="flex items-center justify-between gap-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span
-                  className={`inline-block h-2 w-2 shrink-0 rounded-full ${
-                    isTurn || isResponding ? 'bg-amber-400 animate-pulse' : 'bg-emerald-700'
-                  }`}
-                />
-                <h2 className="truncate text-xs font-bold text-stone-100 sm:text-sm">
-                  {bot.name}
-                </h2>
+            {/* Cabecera Avatar + Nombre + Puntos */}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <BatAvatar expression={batExpression} size="sm" alt={bot.name} />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <span
+                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                        isTurn || isResponding ? 'bg-amber-400 animate-pulse' : 'bg-emerald-700'
+                      }`}
+                    />
+                    <h2 className="truncate text-xs font-bold text-stone-100 sm:text-sm">
+                      {bot.name}
+                    </h2>
+                  </div>
+                </div>
               </div>
               <span className="shrink-0 whitespace-nowrap rounded-md bg-amber-500/20 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-300">
                 {pts}/{POINTS_TO_WIN}
@@ -128,11 +138,26 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
               </div>
             </div>
 
-            {/* Si espiaste cartas con Ecolocalización */}
+            {/* Si espiaste cartas con Ecolocalización (volteo 3D) */}
             {spiedCards.length > 0 && (
-              <div className="mt-1.5 rounded-md border border-sky-500/30 bg-sky-950/30 px-1.5 py-1 text-[10px] text-sky-200">
-                📡 Espiado:{' '}
-                {spiedCards.map((c) => OBJECT_CARD_META[c.type].name).join(', ')}
+              <div className="mt-1.5 rounded-md border border-sky-500/35 bg-sky-950/35 px-1.5 py-1.5 text-[10px] text-sky-200">
+                <div className="mb-1 font-semibold">📡 Espiado (Ecolocalización):</div>
+                <div className="flex flex-wrap gap-1.5" style={{ perspective: '600px' }}>
+                  {spiedCards.map((c) => (
+                    <motion.div
+                      key={c.instanceId}
+                      initial={{ rotateY: 180, opacity: 0.4, scale: 0.85 }}
+                      animate={{ rotateY: 0, opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex items-center gap-1 rounded border border-sky-400/40 bg-[#0d1f29] px-1.5 py-0.5"
+                    >
+                      <CardArtwork assetId={c.type} className="h-6 w-4 shrink-0" compact />
+                      <span className="font-semibold text-sky-100">
+                        {OBJECT_CARD_META[c.type].name}
+                      </span>
+                    </motion.div>
+                  ))}
+                </div>
               </div>
             )}
 
