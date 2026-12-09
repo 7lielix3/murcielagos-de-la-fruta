@@ -7,7 +7,6 @@ import type {
   GameCommand,
   GameState,
   HandObjectCard,
-  JuiceDrawReward,
   MegaFruitType,
   NormalFruitType,
   PlayObjectPayload,
@@ -44,8 +43,6 @@ export const TargetSelectionModal: React.FC<TargetSelectionModalProps> = ({
   onDispatch,
   onPlayObject,
 }) => {
-  const [showTradeModal, setShowTradeModal] = useState(false);
-
   // Selector states for object cards
   const [selectedOwnFruitId, setSelectedOwnFruitId] = useState<string>('');
   const [selectedRivalId, setSelectedRivalId] = useState<string>('');
@@ -66,7 +63,7 @@ export const TargetSelectionModal: React.FC<TargetSelectionModalProps> = ({
     const meta = OBJECT_CARD_META[card.type];
 
     // If card is trueque and human main turn, open TradeModal directly
-    if (card.type === 'trueque' && isHumanMainTurn && !showTradeModal) {
+    if (card.type === 'trueque' && isHumanMainTurn) {
       return (
         <TradeModal
           state={state}

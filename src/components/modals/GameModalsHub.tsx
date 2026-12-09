@@ -2,14 +2,10 @@ import React from 'react';
 import { POINTS_TO_WIN } from '../../engine/constants.ts';
 import { getPlayerById, getPlayerPoints } from '../../engine/gameEngine.ts';
 import type {
-  CardAssetId,
-  CompletedDrinkCard,
   GameCommand,
   GameState,
-  HandObjectCard,
   PlayObjectPayload,
   PlayerState,
-  TableFruitCard,
 } from '../../engine/types.ts';
 import { BlenderRecipeModal } from './BlenderRecipeModal.tsx';
 import { ReactionModal } from './ReactionModal.tsx';

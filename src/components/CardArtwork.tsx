@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
+  CARD_ASSET_FILENAMES,
   DRINK_RECIPES,
   FRUIT_NAMES,
   OBJECT_CARD_META,
-  getCardAssetPath,
 } from '../engine/constants.ts';
 import type {
   CardAssetId,

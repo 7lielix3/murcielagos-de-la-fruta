@@ -107,17 +107,19 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
       case 'fertilizante':
       case 'pesticida':
       case 'tormenta_electrica':
-      case 'golpe_calor':
+      case 'golpe_calor': {
+        const simpleType = card.type;
         return (
           <button
-            id={`btn-confirm-play-${card.type}`}
+            id={`btn-confirm-play-${simpleType}`}
             type="button"
-            onClick={() => submitPlay({ objectType: card.type })}
+            onClick={() => submitPlay({ objectType: simpleType })}
             className="w-full rounded-xl bg-amber-500 py-3 text-xs font-bold text-stone-950 hover:bg-amber-400"
           >
             Jugar {meta.name}
           </button>
         );
+      }
 
       case 'abono': {
         if (human.tableFruits.length === 0) {
@@ -550,7 +552,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
               disabled={!selectedOwnFruitId || !selectedRivalFruitId}
               onClick={() =>
                 submitPlay({
-                  objectType: card.type,
+                  objectType: card.type === 'cambio' ? 'cambio' : 'trueque',
                   ownFruitId: selectedOwnFruitId,
                   targetPlayerId: activeRival.id,
                   targetFruitId: selectedRivalFruitId,
