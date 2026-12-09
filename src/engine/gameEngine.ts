@@ -1375,7 +1375,7 @@ export function applyCommand(
         }
 
         if (command.useJuice) {
-          const [consumed] = responder.completedDrinks.splice(juiceIndex, 1);
+          responder.completedDrinks.splice(juiceIndex, 1);
           addLog(
             state,
             'reaction',

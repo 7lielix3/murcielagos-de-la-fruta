@@ -130,16 +130,18 @@ export const TargetSelectionModal: React.FC<TargetSelectionModalProps> = ({
                   case 'fertilizante':
                   case 'pesticida':
                   case 'tormenta_electrica':
-                  case 'golpe_calor':
+                  case 'golpe_calor': {
+                    const simpleType = card.type;
                     return (
                       <button
                         type="button"
-                        onClick={() => submitPlay({ objectType: card.type })}
+                        onClick={() => submitPlay({ objectType: simpleType })}
                         className="min-h-[48px] w-full rounded-xl bg-amber-500 py-3.5 text-xs font-bold text-stone-950 hover:bg-amber-400"
                       >
                         Jugar {meta.name}
                       </button>
                     );
+                  }
 
                   case 'abono': {
                     if (human.tableFruits.length === 0) {
@@ -658,7 +660,7 @@ export const TargetSelectionModal: React.FC<TargetSelectionModalProps> = ({
   const assetId =
     inspectedCard.source === 'human_fruit' || inspectedCard.source === 'rival_fruit'
       ? inspectedCard.card.type
-      : inspectedCard.source === 'human_drink' || inspectedCard.source === 'rival_drink'
+      : inspectedCard.source === 'rival_drink'
         ? inspectedCard.drink.type
         : inspectedCard.source === 'static_asset'
           ? inspectedCard.assetId
