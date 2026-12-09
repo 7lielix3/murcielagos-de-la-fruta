@@ -42,7 +42,7 @@ export function getPlayerBatExpression(
   const recentLogs = state.log.slice(-4);
   const justCompletedDrink = recentLogs.some(
     (entry) =>
-      entry.category === 'drink' &&
+      (entry.category === 'blender' || entry.category === 'victory') &&
       entry.actorId === player.id &&
       (entry.message.toLowerCase().includes('completa') ||
         entry.message.toLowerCase().includes('termina') ||
