@@ -528,7 +528,7 @@ export const CardArtwork: React.FC<CardArtworkProps> = ({
     }
   };
 
-  const src = loadStage === 'png' ? `/cards/${baseName}.png` : `/cards/${baseName}.jpg`;
+  const src = loadStage === 'png' ? `./cards/${baseName}.png` : `./cards/${baseName}.jpg`;
 
   return (
     <div

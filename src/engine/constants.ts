@@ -121,7 +121,7 @@ export const CARD_ASSET_FILENAMES: Record<CardAssetId, string> = {
 };
 
 export function getCardAssetPath(id: CardAssetId): string {
-  return `/cards/${CARD_ASSET_FILENAMES[id]}`;
+  return `./cards/${CARD_ASSET_FILENAMES[id]}`;
 }
 
 export const FRUIT_NAMES: Record<NormalFruitType | MegaFruitType, string> = {

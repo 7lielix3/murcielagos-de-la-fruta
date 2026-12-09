@@ -28,7 +28,13 @@ npm run test:node
 npm run build
 ```
 
-## Jugar sin `npm install`
-Con red: `npm install && npm run dev`.
-Sin acceso a npm: `node tools/preview_server.mjs` (compila los TSX con Babel) y abre http://localhost:5173.
+
+## Jugar en línea (celular o PC)
+Publicado en GitHub Pages: https://7lielix3.github.io/murcielagos-de-la-fruta/
+
+## Ejecutar localmente
+```bash
+npm install
+npm run dev
+```
 Tests del motor: `npm run test:node`.
