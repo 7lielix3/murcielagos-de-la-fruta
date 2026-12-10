@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { CupSoda, Pause, Zap } from 'lucide-react';
 import {
   DRINK_RECIPES,
   FRUIT_NAMES,
@@ -29,12 +30,10 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
 }) => {
   return (
     <section
-      aria-label="Mesa de los Bots Rivales"
-      className={`grid gap-2 px-2.5 pt-2 sm:gap-3 sm:px-4 ${
-        bots.length >= 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
-      }`}
+      aria-label="Cápsulas de los Bots Rivales"
+      className="pointer-events-none flex w-full items-start justify-between gap-2 px-2.5 pt-1.5 sm:px-4"
     >
-      {bots.map((bot, idx) => {
+      {bots.map((bot) => {
         const pts = getPlayerPoints(bot);
         const isTurn = activePlayerId === bot.id;
         const isResponding = expectedActorId === bot.id;
@@ -51,158 +50,113 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
           <article
             key={bot.id}
             id={`rival-panel-${bot.id}`}
-            className={`rounded-xl border p-2.5 transition ${
-              bots.length === 3 && idx === 2 ? 'col-span-2 sm:col-span-1' : ''
-            } ${isShaken ? 'animate-impact-shake' : ''} ${
+            className={`pointer-events-auto w-[166px] max-w-[46vw] rounded-2xl border bg-black/55 px-2 py-1.5 shadow-lg backdrop-blur-sm transition sm:w-[205px] ${
+              isShaken ? 'animate-impact-shake' : ''
+            } ${
               isTurn || isResponding
-                ? 'border-amber-400/80 bg-[#152a21]/82 backdrop-blur-xs shadow-md'
-                : 'border-emerald-900/70 bg-[#0e1c16]/78 backdrop-blur-xs'
+                ? 'border-amber-400/85 ring-1 ring-amber-400/40'
+                : 'border-[#9e6730]/40'
             }`}
           >
-            {/* Cabecera Avatar + Nombre + Puntos */}
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex min-w-0 items-center gap-2">
-                <BatAvatar
-                  expression={batExpression}
-                  size="sm"
-                  dangerPulse={isDanger}
-                  alt={bot.name}
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1">
-                    <span
-                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${
-                        isTurn || isResponding ? 'bg-amber-400 animate-pulse' : 'bg-emerald-700'
-                      }`}
-                    />
-                    <h2 className="truncate text-xs font-bold text-stone-100 sm:text-sm">
-                      {bot.name}
-                    </h2>
-                  </div>
-                </div>
-              </div>
-              <span className="shrink-0 whitespace-nowrap rounded-md bg-amber-500/20 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-300">
-                {pts}/{POINTS_TO_WIN}
-              </span>
-            </div>
-
-            {/* Estados activos del Bot */}
-            <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] font-semibold">
-              {bot.hasPesticide && (
-                <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-sky-300">
-                  🛡️ Pesticida
-                </span>
-              )}
-              {bot.hasThirst && (
-                <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-300">
-                  🥵 Sed
-                </span>
-              )}
-              {bot.skipNextTurn && (
-                <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-300">
-                  🧛 Pierde turno
-                </span>
-              )}
-              {blindCount > 0 && (
-                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-200">
-                  🐀 Ciego ({blindCount})
-                </span>
-              )}
-              {bot.pendingBonusFruits > 0 && (
-                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
-                  +{bot.pendingBonusFruits} fruta(s)
-                </span>
-              )}
-            </div>
-
-            {/* Licuadora + Mano oculta */}
-            <div
-              className={`mt-2 flex items-center justify-between gap-2 rounded-lg bg-[#09130f] px-2 py-1.5 text-[11px] ${
-                isDanger
-                  ? 'border border-rose-500 ring-2 ring-rose-500/65 animate-pulse'
-                  : ''
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-1.5">
-                <CardArtwork assetId="licuadora" className="h-7 w-5 shrink-0" compact />
-                {job ? (
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-amber-200">
-                      {DRINK_RECIPES[job.drink].name}
-                    </p>
-                    <p className="font-mono text-[10px] text-emerald-300">
-                      {bot.blender.isPaused
-                        ? `⏸ Pausada (${job.turnsRemaining}t)`
-                        : `⏳ ${job.turnsRemaining} turno(s)`}
-                    </p>
-                  </div>
-                ) : (
-                  <span className="text-stone-400">
-                    {bot.blender.isBlockedFromStarting ? '⚡ Bloqueada' : 'Licuadora libre'}
+            {/* Fila superior: Avatar + Nombre + Puntos + Ícono Licuadora */}
+            <div className="flex items-center gap-1.5">
+              <BatAvatar
+                expression={batExpression}
+                size="sm"
+                dangerPulse={isDanger}
+                alt={bot.name}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <h2 className="truncate text-[11px] font-bold text-[#f7dcb4] sm:text-xs">
+                    {bot.name.replace(/\s*\(Bot \d\)/i, '')}
+                  </h2>
+                  <span className="shrink-0 rounded-md bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-amber-300">
+                    {pts}/{POINTS_TO_WIN}
                   </span>
-                )}
-              </div>
+                </div>
 
-              <div
-                className="flex shrink-0 items-center gap-1"
-                title={`Objetos en mano: ${bot.hand.length}`}
-              >
-                <CardArtwork assetId="dorso_objeto" className="h-6 w-4" compact />
-                <span className="font-mono text-xs font-bold text-stone-200">
-                  {bot.hand.length}
-                </span>
+                {/* Estado compacto de licuadora + mano + efectos */}
+                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
+                  <span
+                    title={
+                      job
+                        ? `${DRINK_RECIPES[job.drink].name} (${job.turnsRemaining}t)`
+                        : bot.blender.isBlockedFromStarting
+                          ? 'Licuadora bloqueada'
+                          : 'Licuadora libre'
+                    }
+                    className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-mono font-bold ${
+                      isDanger
+                        ? 'border border-rose-500 bg-rose-950/80 text-rose-200 animate-pulse'
+                        : job
+                          ? bot.blender.isPaused
+                            ? 'bg-sky-500/25 text-sky-200'
+                            : 'bg-amber-500/25 text-amber-200'
+                          : bot.blender.isBlockedFromStarting
+                            ? 'bg-sky-900/60 text-sky-300'
+                            : 'bg-white/10 text-stone-300'
+                    }`}
+                  >
+                    {bot.blender.isPaused ? (
+                      <Pause className="h-2.5 w-2.5" />
+                    ) : bot.blender.isBlockedFromStarting ? (
+                      <Zap className="h-2.5 w-2.5" />
+                    ) : (
+                      <CupSoda className="h-2.5 w-2.5" />
+                    )}
+                    <span>{job ? `${job.turnsRemaining}t` : '—'}</span>
+                  </span>
+
+                  <span
+                    title={`Cartas en mano: ${bot.hand.length}`}
+                    className="rounded bg-white/10 px-1 py-0.5 font-mono text-[9px] text-stone-200"
+                  >
+                    🃏{bot.hand.length}
+                  </span>
+
+                  {bot.hasPesticide && <span title="Pesticida">🛡️</span>}
+                  {bot.hasThirst && <span title="Sed">🥵</span>}
+                  {bot.skipNextTurn && <span title="Vampiro">🧛</span>}
+                  {blindCount > 0 && <span title={`Ciego (${blindCount})`}>🐀</span>}
+                </div>
               </div>
             </div>
 
-            {/* Si espiaste cartas con Ecolocalización (volteo 3D) */}
-            {spiedCards.length > 0 && (
-              <div className="mt-1.5 rounded-md border border-sky-500/35 bg-sky-950/35 px-1.5 py-1.5 text-[10px] text-sky-200">
-                <div className="mb-1 font-semibold">📡 Espiado (Ecolocalización):</div>
-                <div className="flex flex-wrap gap-1.5" style={{ perspective: '600px' }}>
-                  {spiedCards.map((c) => (
-                    <motion.div
-                      key={c.instanceId}
-                      initial={{ rotateY: 180, opacity: 0.4, scale: 0.85 }}
-                      animate={{ rotateY: 0, opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                      className="flex items-center gap-1 rounded border border-sky-400/40 bg-[#0d1f29] px-1.5 py-0.5"
-                    >
-                      <CardArtwork assetId={c.type} className="h-6 w-4 shrink-0" compact />
-                      <span className="font-semibold text-sky-100">
-                        {OBJECT_CARD_META[c.type].name}
-                      </span>
-                    </motion.div>
-                  ))}
-                </div>
+            {/* Miniaturas pequeñas de sus frutas visibles */}
+            {bot.tableFruits.length > 0 && (
+              <div className="mt-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {bot.tableFruits.map((fruit) => (
+                  <div
+                    key={fruit.instanceId}
+                    title={FRUIT_NAMES[fruit.type]}
+                    className="h-7 w-5 shrink-0"
+                  >
+                    <CardArtwork assetId={fruit.type} className="h-full w-full" compact />
+                  </div>
+                ))}
               </div>
             )}
 
-            {/* Frutas visibles en su mesa */}
-            <div className="mt-2">
-              <div className="flex items-center justify-between text-[10px] text-stone-400">
-                <span>Frutas ({bot.tableFruits.length})</span>
-                {bot.completedDrinks.length > 0 && (
-                  <span className="text-amber-300">
-                    🍹 {bot.completedDrinks.map((d) => DRINK_RECIPES[d.type].name).join(', ')}
-                  </span>
-                )}
+            {/* Cartas espiadas con Ecolocalización (volteo 3D) */}
+            {spiedCards.length > 0 && (
+              <div
+                className="mt-1 flex flex-wrap gap-1 border-t border-sky-500/25 pt-1 text-[9px] text-sky-200"
+                style={{ perspective: '600px' }}
+              >
+                {spiedCards.map((c) => (
+                  <motion.span
+                    key={c.instanceId}
+                    initial={{ rotateY: 180, opacity: 0.4 }}
+                    animate={{ rotateY: 0, opacity: 1 }}
+                    transition={{ duration: 0.5 }}
+                    className="inline-flex items-center gap-0.5 rounded bg-sky-950/75 px-1 py-0.5"
+                  >
+                    📡{OBJECT_CARD_META[c.type].name}
+                  </motion.span>
+                ))}
               </div>
-              <div className="mt-1 flex gap-1 overflow-x-auto no-scrollbar pb-0.5">
-                {bot.tableFruits.length === 0 ? (
-                  <span className="text-[11px] italic text-stone-500">Sin frutas</span>
-                ) : (
-                  bot.tableFruits.map((fruit) => (
-                    <div
-                      key={fruit.instanceId}
-                      title={FRUIT_NAMES[fruit.type]}
-                      className="relative h-10 w-7 shrink-0 rounded border border-emerald-800/70"
-                    >
-                      <CardArtwork assetId={fruit.type} className="h-full w-full" compact />
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+            )}
           </article>
         );
       })}

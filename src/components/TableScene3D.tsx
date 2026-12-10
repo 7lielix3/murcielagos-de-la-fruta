@@ -95,15 +95,15 @@ function getBaseFruit(fruitType: string): NormalFruitType {
   return fruitType.replace(/^mega_/, '') as NormalFruitType;
 }
 
-/** Cámara fija inclinada enfocando la mesa de madera con parallax muy suave */
+/** Cámara fija inclinada enfocando la mesa de madera y el Árbol Mágico en el área central libre */
 const FixedTiltedCamera: React.FC = () => {
   const { camera, pointer } = useThree();
-  const targetPos = useRef(new THREE.Vector3(0, 6.8, 8.6));
+  const targetPos = useRef(new THREE.Vector3(0, 5.7, 9.5));
 
   useFrame(() => {
-    targetPos.current.set(pointer.x * 0.35, 6.8 + pointer.y * 0.2, 8.6);
+    targetPos.current.set(pointer.x * 0.3, 5.7 + pointer.y * 0.18, 9.5);
     camera.position.lerp(targetPos.current, 0.05);
-    camera.lookAt(0, 0.15, -0.55);
+    camera.lookAt(0, 0.35, -0.85);
   });
 
   return null;
@@ -1054,11 +1054,11 @@ export const TableScene3D: React.FC<TableScene3DProps> = ({ state }) => {
           dpr={[1, 1.5]}
           shadows={false}
           gl={{ antialias: true, powerPreference: 'low-power' }}
-          camera={{ position: [0, 6.8, 8.6], fov: 42, near: 0.1, far: 50 }}
+          camera={{ position: [0, 5.7, 9.5], fov: 40, near: 0.1, far: 55 }}
         >
           <TableSceneContent state={state} />
         </Canvas>
-        <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/55" />
+        <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/35" />
       </div>
     </WebGLErrorBoundary>
   );

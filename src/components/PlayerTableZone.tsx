@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CupSoda, Pause, Zap } from 'lucide-react';
 import {
   DRINK_RECIPES,
   FRUIT_NAMES,
@@ -43,255 +44,183 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
 
   return (
     <>
+      {/* Widget compacto flotante en esquina inferior izquierda */}
       <section
-        aria-label="Tu mesa visible"
-        className={`mx-2.5 mt-2 rounded-2xl border p-3 backdrop-blur-xs transition sm:mx-4 ${
+        aria-label="Tu estado, frutas y licuadora"
+        className={`pointer-events-auto w-[218px] max-w-[64vw] rounded-2xl border bg-black/60 p-2.5 shadow-xl backdrop-blur-sm transition sm:w-[260px] ${
           isShaken ? 'animate-impact-shake' : ''
         } ${
           isHumanMainTurn
-            ? 'border-amber-400/70 bg-[#11231c]/82 card-elevated'
-            : 'border-emerald-900/70 bg-[#0d1b15]/78'
+            ? 'border-amber-400/75 ring-1 ring-amber-400/35'
+            : 'border-[#9e6730]/45'
         }`}
       >
-        {/* Cabecera de tu mesa */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <BatAvatar
-              expression={batExpression}
-              size="md"
-              dangerPulse={isDanger}
-              alt={player.name}
-            />
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`inline-block h-2.5 w-2.5 rounded-full ${
-                  isHumanMainTurn ? 'bg-amber-400 animate-pulse' : 'bg-emerald-700'
-                }`}
-              />
-              <h2 className="font-display text-base font-bold text-stone-100">
-                {player.name} <span className="text-xs font-normal text-emerald-300">(Tu Mesa)</span>
+        {/* Fila superior: Avatar + Nombre + Puntos + Estados */}
+        <div className="flex items-center gap-2">
+          <BatAvatar
+            expression={batExpression}
+            size="sm"
+            dangerPulse={isDanger}
+            alt={player.name}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <h2 className="truncate font-display text-xs font-bold text-[#f7dcb4] sm:text-sm">
+                {player.name}
               </h2>
+              <span className="shrink-0 rounded-md bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-stone-950">
+                {points}/{POINTS_TO_WIN}
+              </span>
             </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {player.hasPesticide && (
-              <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
-                🛡️ Pesticida
-              </span>
-            )}
-            {player.hasThirst && (
-              <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-300">
-                🥵 Sed
-              </span>
-            )}
-            {player.skipNextTurn && (
-              <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-300">
-                🧛 Pierde próximo turno
-              </span>
-            )}
-            {blindCount > 0 && (
-              <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-                🐀 Ciego ({blindCount})
-              </span>
-            )}
-            {player.pendingBonusFruits > 0 && (
-              <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                🌱 +{player.pendingBonusFruits} fruta(s) sig. turno
-              </span>
-            )}
-            <span className="rounded-lg bg-amber-500 px-2.5 py-0.5 font-mono text-xs font-extrabold text-stone-950">
-              {points}/{POINTS_TO_WIN} PTS
-            </span>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
+              {player.hasPesticide && <span title="Pesticida activo">🛡️</span>}
+              {player.hasThirst && <span title="Sed activa">🥵</span>}
+              {player.skipNextTurn && <span title="Pierdes próximo turno">🧛</span>}
+              {blindCount > 0 && (
+                <span className="rounded bg-amber-500/20 px-1 text-amber-200">
+                  🐀{blindCount}
+                </span>
+              )}
+              {player.pendingBonusFruits > 0 && (
+                <span className="rounded bg-emerald-500/25 px-1 text-emerald-200">
+                  🌱+{player.pendingBonusFruits}
+                </span>
+              )}
+              {/* Bebidas terminadas compactas (Jugo clickable) */}
+              {player.completedDrinks.map((drink) => {
+                const isJuice = drink.type === 'jugo';
+                return (
+                  <button
+                    key={drink.instanceId}
+                    type="button"
+                    disabled={!isJuice || !isHumanMainTurn}
+                    onClick={() => isJuice && isHumanMainTurn && setJuiceModalId(drink.instanceId)}
+                    title={
+                      isJuice
+                        ? 'Jugo (escudo ante Golpe de Calor o beber +2 cartas)'
+                        : `${DRINK_RECIPES[drink.type].name} (+${drink.points} pts)`
+                    }
+                    className={`rounded px-1 py-0.5 font-semibold ${
+                      isJuice && isHumanMainTurn
+                        ? 'bg-emerald-600/80 text-white hover:bg-emerald-500'
+                        : 'bg-white/10 text-amber-200'
+                    }`}
+                  >
+                    {isJuice ? '🧃' : '🍹'}
+                    {drink.points > 0 ? `+${drink.points}` : ''}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Licuadora + Bebidas Terminadas */}
-        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {/* Tarjeta de Licuadora Permanente */}
-          <div
-            className={`flex items-center justify-between gap-3 rounded-xl border bg-[#091410] p-2.5 ${
-              isDanger
-                ? 'border-rose-500 ring-2 ring-rose-500/70 animate-pulse'
-                : 'border-emerald-800/70'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <CardArtwork assetId="licuadora" className="h-16 w-12 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-amber-200">Tu Licuadora</p>
-                {job ? (
-                  <>
-                    <p className="text-sm font-bold text-stone-100">
-                      {DRINK_RECIPES[job.drink].name}
-                    </p>
-                    <p className="font-mono text-xs text-emerald-300">
-                      {player.blender.isPaused
-                        ? `⏸ Pausada • ${job.turnsRemaining} turno(s)`
-                        : `⏳ Faltan ${job.turnsRemaining} de ${job.totalTurns} turno(s)`}
-                    </p>
-                    <p className="truncate text-[11px] text-stone-400">
-                      {job.fruits.map((f) => FRUIT_NAMES[f.type]).join(', ')}
-                    </p>
-                  </>
-                ) : player.blender.isBlockedFromStarting ? (
-                  <p className="text-xs text-rose-300">
-                    ⚡ Bloqueada este turno por clima/desconexión
-                  </p>
-                ) : (
-                  <p className="text-xs text-stone-400">
-                    {availableRecipes.length > 0
-                      ? `${availableRecipes.length} combinación(es) lista(s)`
-                      : 'Reúne ingredientes para licuar'}
-                  </p>
+        {/* Frutas visibles en fila compacta */}
+        <div className="mt-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {player.tableFruits.length === 0 ? (
+            <span className="text-[10px] italic text-stone-400">Sin frutas en mesa</span>
+          ) : (
+            player.tableFruits.map((fruit) => (
+              <div
+                key={fruit.instanceId}
+                title={FRUIT_NAMES[fruit.type]}
+                className="relative h-9 w-6 shrink-0"
+              >
+                <CardArtwork assetId={fruit.type} className="h-full w-full" compact />
+                {fruit.isMega && (
+                  <span className="absolute -right-0.5 -top-0.5 rounded bg-amber-400 px-0.5 text-[8px] font-black text-stone-950">
+                    ×2
+                  </span>
                 )}
               </div>
-            </div>
-
-            {job === null && (
-              <button
-                id="btn-open-blender"
-                type="button"
-                disabled={!isHumanMainTurn || player.blender.isBlockedFromStarting}
-                onClick={onOpenBlenderSheet}
-                className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                  canStartBlender
-                    ? 'bg-amber-500 text-stone-950 shadow-md hover:bg-amber-400'
-                    : isHumanMainTurn && !player.blender.isBlockedFromStarting
-                      ? 'border border-emerald-700 bg-[#12241d] text-emerald-200 hover:bg-emerald-900/50'
-                      : 'cursor-not-allowed bg-stone-800/60 text-stone-500'
-                }`}
-              >
-                Licuar
-              </button>
-            )}
-          </div>
-
-          {/* Bebidas Terminadas (incluyendo Jugo) */}
-          <div className="rounded-xl border border-emerald-800/60 bg-[#091410] p-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-emerald-200">
-                Bebidas Terminadas ({player.completedDrinks.length})
-              </span>
-              <span className="text-[11px] text-stone-400">Meta: 3 puntos</span>
-            </div>
-
-            {player.completedDrinks.length === 0 ? (
-              <p className="mt-2 text-xs italic text-stone-500">
-                Aún no tienes bebidas terminadas en tu mesa.
-              </p>
-            ) : (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {player.completedDrinks.map((drink) => {
-                  const meta = DRINK_RECIPES[drink.type];
-                  const isJuice = drink.type === 'jugo';
-                  return (
-                    <div
-                      key={drink.instanceId}
-                      className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-[#13261f] px-2 py-1"
-                    >
-                      <CardArtwork assetId={drink.type} className="h-10 w-7" compact />
-                      <div>
-                        <p className="text-xs font-bold text-stone-100">{meta.name}</p>
-                        {isJuice ? (
-                          isHumanMainTurn ? (
-                            <button
-                              type="button"
-                              onClick={() => setJuiceModalId(drink.instanceId)}
-                              className="mt-0.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-stone-950 hover:bg-amber-400"
-                            >
-                              Beber (+2 cartas)
-                            </button>
-                          ) : (
-                            <span className="text-[10px] text-emerald-300">
-                              Escudo / +2 cartas
-                            </span>
-                          )
-                        ) : (
-                          <span className="font-mono text-[11px] font-bold text-amber-300">
-                            +{drink.points} pt{drink.points === 1 ? '' : 's'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+            ))
+          )}
         </div>
 
-        {/* Frutas Visibles en tu Mesa */}
-        <div className="mt-2.5">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-200">
-              Tus Frutas en Mesa ({player.tableFruits.length})
-            </span>
-            <span className="text-[11px] text-stone-400">
-              Visibles para todos • Mega vale x2 iguales
-            </span>
-          </div>
-
-          {player.tableFruits.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-emerald-900/70 py-3 text-center text-xs text-stone-500">
-              No tienes frutas en tu mesa en este momento.
+        {/* Botón destacado Licuar / Estado de Licuadora */}
+        <div className="mt-2">
+          {job ? (
+            <div
+              className={`flex min-h-[40px] items-center justify-between gap-2 rounded-xl border bg-black/55 px-2.5 py-1.5 text-[11px] ${
+                isDanger
+                  ? 'border-rose-500 ring-2 ring-rose-500/70 animate-pulse'
+                  : player.blender.isPaused
+                    ? 'border-sky-400/70'
+                    : 'border-amber-400/60'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                {player.blender.isPaused ? (
+                  <Pause className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+                ) : (
+                  <CupSoda className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                )}
+                <span className="truncate font-bold text-[#f7dcb4]">
+                  {DRINK_RECIPES[job.drink].name}
+                </span>
+              </div>
+              <span className="shrink-0 font-mono text-[10px] font-extrabold text-amber-300">
+                {player.blender.isPaused ? `⏸ ${job.turnsRemaining}t` : `⏳ ${job.turnsRemaining}t`}
+              </span>
             </div>
           ) : (
-            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-              {player.tableFruits.map((fruit) => (
-                <div
-                  key={fruit.instanceId}
-                  className={`flex w-16 shrink-0 flex-col items-center rounded-xl border p-1 ${
-                    fruit.isMega
-                      ? 'border-amber-400/70 bg-amber-500/10'
-                      : 'border-emerald-800/70 bg-[#0b1712]'
-                  }`}
-                >
-                  <CardArtwork assetId={fruit.type} className="h-20 w-14" />
-                  <span className="mt-1 w-full truncate text-center text-[10px] font-semibold text-stone-200">
-                    {FRUIT_NAMES[fruit.type]}
-                  </span>
-                </div>
-              ))}
-            </div>
+            <button
+              id="btn-open-blender"
+              type="button"
+              disabled={!canStartBlender}
+              onClick={onOpenBlenderSheet}
+              className={`flex min-h-[42px] w-full items-center justify-between rounded-xl px-3 text-xs font-extrabold transition active:scale-[0.98] ${
+                isDanger
+                  ? 'border border-rose-500 bg-amber-500 text-stone-950 ring-2 ring-rose-500/70 animate-pulse'
+                  : canStartBlender
+                    ? 'bg-amber-500 text-stone-950 shadow-lg hover:bg-amber-400'
+                    : 'cursor-not-allowed border border-white/10 bg-white/5 text-stone-400'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                {player.blender.isBlockedFromStarting ? (
+                  <Zap className="h-3.5 w-3.5 text-sky-300" />
+                ) : (
+                  <CupSoda className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {player.blender.isBlockedFromStarting ? 'Bloqueada' : 'Licuar'}
+                </span>
+              </span>
+              <span className="rounded-md bg-black/20 px-1.5 py-0.5 font-mono text-[10px]">
+                {availableRecipes.length > 0
+                  ? `${availableRecipes.length} lista${availableRecipes.length === 1 ? '' : 's'}`
+                  : '0 listas'}
+              </span>
+            </button>
           )}
         </div>
       </section>
 
-      {/* Modal para elegir recompensa al beber Jugo en tu turno */}
+      {/* Modal para beber Jugo (+2 cartas) */}
       {juiceModalId && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-emerald-800 bg-[#0d1a15] p-5 shadow-2xl">
-            <h3 className="font-display text-lg font-bold text-amber-300">
-              Beber Jugo Energético
+          <div className="w-full max-w-sm rounded-2xl border border-amber-500/50 bg-[#22160d] p-4 shadow-2xl">
+            <h3 className="font-display text-lg font-bold text-[#f7dcb4]">
+              Beber Jugo (Acción de turno)
             </h3>
-            <p className="mt-1 text-xs text-stone-300">
-              Consume este Jugo usando tu acción del turno para recolectar 2 cartas:
+            <p className="mt-1 text-xs text-amber-100/80">
+              Al consumir tu Jugo, elige qué 2 cartas robar (gasta tu acción principal):
             </p>
-            <div className="mt-4 space-y-2">
+            <div className="mt-4 grid grid-cols-1 gap-2">
               <button
                 type="button"
                 onClick={() => {
                   onDrinkJuice(juiceModalId, 'TWO_FRUITS');
                   setJuiceModalId(null);
                 }}
-                className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+                className="min-h-[44px] rounded-xl border border-emerald-700 bg-[#182e1e] px-3 py-2 text-xs font-bold text-emerald-100 hover:bg-emerald-900"
               >
-                Recolectar 2 Frutas
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onDrinkJuice(juiceModalId, 'ONE_EACH');
-                  setJuiceModalId(null);
-                }}
-                className="w-full rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-stone-950 hover:bg-amber-400"
-              >
-                Recolectar 1 Fruta y 1 Objeto
+                🍎 +2 Frutas visibles
               </button>
               <button
                 type="button"
@@ -299,18 +228,28 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
                   onDrinkJuice(juiceModalId, 'TWO_OBJECTS');
                   setJuiceModalId(null);
                 }}
-                className="w-full rounded-xl border border-amber-400/50 bg-[#13261f] px-4 py-2.5 text-xs font-bold text-amber-200 hover:bg-emerald-900/50"
+                className="min-h-[44px] rounded-xl border border-amber-700 bg-[#322013] px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-900/50"
               >
-                Recolectar 2 Objetos
+                🃏 +2 Objetos ocultos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDrinkJuice(juiceModalId, 'ONE_EACH');
+                  setJuiceModalId(null);
+                }}
+                className="min-h-[44px] rounded-xl bg-amber-500 px-3 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-400"
+              >
+                ✨ +1 Fruta y +1 Objeto
+              </button>
+              <button
+                type="button"
+                onClick={() => setJuiceModalId(null)}
+                className="mt-1 min-h-[40px] rounded-xl border border-white/15 bg-black/40 text-xs font-semibold text-stone-300"
+              >
+                Cancelar
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setJuiceModalId(null)}
-              className="mt-3 w-full rounded-xl py-2 text-xs font-semibold text-stone-400 hover:text-stone-200"
-            >
-              Cancelar
-            </button>
           </div>
         </div>
       )}

@@ -742,61 +742,23 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
 
   return (
     <>
+      {/* Centro inferior: Mano en Abanico flotando directamente sobre la mesa 3D (fondo 100% transparente) */}
       <section
         aria-label="Tu mano oculta de objetos"
-        className="mt-auto border-t border-[#9e6730]/40 bg-[#140d08]/95 px-2.5 pt-2.5 pb-4 sm:px-4"
+        className="pointer-events-none relative flex flex-1 flex-col items-center justify-end px-2 pb-2"
       >
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-xs font-bold text-[#f7dcb4]">
-              Tu Mano ({human.hand.length})
-            </span>
-            {isBlindRevealPhase ? (
-              <span className="ml-2 inline-block rounded bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-stone-950">
-                Toca 1 carta oculta para revelarla gratis
-              </span>
-            ) : (
-              <span className="ml-2 text-[11px] text-amber-200/65">
-                {isHumanMainTurn
-                  ? 'Toca una carta para inspeccionarla'
-                  : 'Turno de los Bots...'}
-              </span>
-            )}
+        {isBlindRevealPhase && (
+          <div className="pointer-events-auto mb-1 rounded-full border border-amber-400/80 bg-black/75 px-3 py-1 text-[11px] font-bold text-amber-300 shadow-lg backdrop-blur-sm">
+            🐀 Toca 1 carta oculta para revelarla gratis
           </div>
+        )}
 
-          {isBlindRevealPhase ? (
-            <button
-              id="btn-skip-blind-reveal"
-              type="button"
-              onClick={onSkipBlindReveal}
-              className="min-h-[38px] shrink-0 rounded-xl border border-emerald-700 px-3 text-xs font-semibold text-emerald-200"
-            >
-              Saltar
-            </button>
-          ) : (
-            <button
-              id="btn-pass-turn"
-              type="button"
-              disabled={!isHumanMainTurn}
-              onClick={onPassTurn}
-              className={`min-h-[38px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition ${
-                isHumanMainTurn
-                  ? 'border border-[#9e6730]/60 bg-[#2a1b10] text-[#f7dcb4] hover:bg-[#3b2617]'
-                  : 'cursor-not-allowed bg-stone-900 text-stone-600'
-              }`}
-            >
-              Pasar Turno
-            </button>
-          )}
-        </div>
-
-        {/* Mano en Abanico Curvo (Arc Fan) con animaciones de robo, descarte y volteo 3D */}
         {totalCards === 0 ? (
-          <div className="py-6 text-center text-xs italic text-stone-500">
-            No tienes cartas de objeto en tu mano.
+          <div className="pointer-events-none mb-3 rounded-full bg-black/45 px-3 py-1 text-[11px] italic text-stone-300 backdrop-blur-xs">
+            Sin objetos en mano
           </div>
         ) : (
-          <div className="relative flex min-h-[154px] items-end justify-center overflow-x-auto overflow-y-visible px-4 pt-5 pb-2 no-scrollbar">
+          <div className="pointer-events-none relative flex min-h-[136px] max-w-full items-end justify-center overflow-x-auto overflow-y-visible px-4 pt-4 pb-1 no-scrollbar">
             <div className="flex items-end justify-center">
               <AnimatePresence mode="popLayout">
                 {human.hand.map((card, index) => {
@@ -805,7 +767,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
                   const angleStep =
                     totalCards <= 1 ? 0 : Math.min(8.5, 34 / Math.max(1, totalCards - 1));
                   const rotateDeg = offset * angleStep;
-                  const arcY = Math.abs(offset) * Math.abs(offset) * 3.6;
+                  const arcY = Math.abs(offset) * Math.abs(offset) * 3.4;
                   const overlapPx =
                     totalCards <= 3 ? -6 : totalCards <= 5 ? -16 : totalCards <= 7 ? -24 : -30;
                   const isSelected = inspectedCard?.instanceId === card.instanceId;
@@ -839,7 +801,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
                         transformOrigin: 'bottom center',
                         perspective: 800,
                       }}
-                      className="relative shrink-0"
+                      className="pointer-events-auto relative shrink-0"
                     >
                       <button
                         type="button"
@@ -851,16 +813,14 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
                               : 'Carta oculta por Rata Ciega'
                             : `Inspeccionar ${meta.name}`
                         }
-                        className="block w-[78px] sm:w-[88px] focus:outline-none"
+                        className="block w-[74px] sm:w-[86px] focus:outline-none"
                       >
-                        {/* Contenedor 3D para volteo rotateY (Rata Ciega / Ecolocalización) */}
                         <motion.div
                           animate={{ rotateY: card.hiddenForOwner ? 180 : 0 }}
                           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                           style={{ transformStyle: 'preserve-3d' }}
                           className="relative aspect-[2/3] w-full"
                         >
-                          {/* Cara frontal (arte de la carta) */}
                           <div
                             style={{ backfaceVisibility: 'hidden' }}
                             className={`absolute inset-0 rounded-xl transition ${
@@ -878,7 +838,6 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
                             />
                           </div>
 
-                          {/* Cara trasera (Rata Ciega) */}
                           <div
                             style={{
                               backfaceVisibility: 'hidden',
@@ -912,6 +871,34 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
         )}
       </section>
 
+      {/* Esquina inferior derecha: Botón flotante "Pasar Turno" (o Saltar en Rata Ciega) */}
+      <div className="pointer-events-auto fixed right-2.5 bottom-3 z-20 sm:right-4 sm:bottom-4">
+        {isBlindRevealPhase ? (
+          <button
+            id="btn-skip-blind-reveal"
+            type="button"
+            onClick={onSkipBlindReveal}
+            className="min-h-[48px] rounded-2xl border border-amber-400/75 bg-black/70 px-4 text-xs font-extrabold text-amber-200 shadow-xl backdrop-blur-sm transition hover:bg-black/85 active:scale-95"
+          >
+            Saltar revelar
+          </button>
+        ) : (
+          <button
+            id="btn-pass-turn"
+            type="button"
+            disabled={!isHumanMainTurn}
+            onClick={onPassTurn}
+            className={`min-h-[48px] rounded-2xl border px-4 text-xs font-extrabold shadow-xl backdrop-blur-sm transition active:scale-95 sm:text-sm ${
+              isHumanMainTurn
+                ? 'border-[#9e6730]/75 bg-black/70 text-[#f7dcb4] hover:border-amber-400 hover:bg-[#2a1b10]/90'
+                : 'cursor-not-allowed border-white/10 bg-black/40 text-stone-500'
+            }`}
+          >
+            Pasar Turno
+          </button>
+        )}
+      </div>
+
       {/* Inspección ampliada al centro-abajo (NO juega de inmediato) */}
       <AnimatePresence>
         {inspectedCard && inspectedPlayability && (
@@ -921,7 +908,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={closeInspector}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 pb-4 backdrop-blur-xs sm:p-5"
+            className="pointer-events-auto fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 pb-4 backdrop-blur-xs sm:p-5"
             role="dialog"
             aria-modal="true"
             aria-label={`Inspección de ${OBJECT_CARD_META[inspectedCard.type].name}`}

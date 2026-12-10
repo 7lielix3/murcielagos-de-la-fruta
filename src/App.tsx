@@ -1,6 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Box, Layers, Volume2, VolumeX } from 'lucide-react';
+import {
+  BookOpen,
+  Box,
+  Layers,
+  LogOut,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { CardCollectionModal } from './components/CardCollectionModal.tsx';
 import { GameImpactOverlay } from './components/GameImpactOverlay.tsx';
 import { GameLogDrawer } from './components/GameLogDrawer.tsx';
@@ -10,7 +17,6 @@ import { PlayerTableZone } from './components/PlayerTableZone.tsx';
 import { RivalStrip } from './components/RivalStrip.tsx';
 import { RulesModal } from './components/RulesModal.tsx';
 import { StartScreen } from './components/StartScreen.tsx';
-import { TableCenterBar } from './components/TableCenterBar.tsx';
 import { TableScene3D } from './components/TableScene3D.tsx';
 import { useGameController } from './hooks/useGameController.ts';
 import { isSoundMuted, toggleSoundMuted } from './utils/soundFX.ts';
@@ -99,104 +105,128 @@ export const App: React.FC = () => {
         ) : (
           <motion.div
             key="screen-match"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.28 }}
-            className={`relative flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden ${
-              is3DMode ? 'bg-transparent' : 'canopy-surface'
-            }`}
+            transition={{ duration: 0.25 }}
+            className="relative h-dvh w-screen overflow-hidden"
           >
-            {/* Escenario 3D interactivo de fondo (se desmonta en modo 2D ligero) */}
-            {is3DMode && <TableScene3D state={gameState!} />}
+            {/* 1. ESCENARIO 3D COMO PROTAGONISTA (100% viewport en z-0) */}
+            {is3DMode ? (
+              <TableScene3D state={gameState!} />
+            ) : (
+              <div className="wood-forest-surface fixed inset-0 z-0" aria-hidden="true" />
+            )}
 
-            {/* Capa de impacto estilo UNO: alertas, banners de cartas, confeti y dado 3D */}
+            {/* Capa de impacto estilo UNO: alertas, banners, confeti y dado 3D */}
             <GameImpactOverlay
               state={gameState!}
               onShakePlayer={triggerShakePlayer}
             />
 
-            {/* Columna principal del tablero mobile-first */}
-            <main className="relative z-10 flex min-w-0 flex-1 flex-col justify-between lg:overflow-y-auto">
-              <div>
-                {/* Barra superior accesible con h1 único en partida, toggle 3D/2D y audio */}
-                <header className="flex items-center justify-between gap-2 border-b border-emerald-900/60 bg-[#08100d]/85 px-3 py-2 backdrop-blur-xs sm:px-4">
-                  <h1 className="truncate font-display text-sm font-bold text-amber-300 sm:text-base">
-                    Murciélagos de la Fruta
-                  </h1>
-                  <div className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap sm:gap-2">
+            {/* 2. CAPA HUD FLOTANTE ESTILO UNO (pointer-events-none, centro >=60% libre) */}
+            <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between overflow-hidden">
+              {/* ZONA SUPERIOR: Pill ultra-compacto centrado + Cápsulas de Bots en esquinas */}
+              <div className="pointer-events-none flex flex-col items-center pt-2">
+                {/* Barra superior ultra-compacta */}
+                <header className="pointer-events-auto flex max-w-[96vw] items-center gap-2 rounded-full border border-[#9e6730]/50 bg-black/55 px-3 py-1.5 text-[11px] shadow-lg backdrop-blur-sm sm:gap-3 sm:px-4">
+                  {/* Contadores de mazos */}
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold sm:text-[11px]">
+                    <span title="Mazo de Frutas" className="text-emerald-300">
+                      🍎{gameState!.fruitDeck.length}
+                    </span>
+                    <span title="Mazo de Objetos" className="text-amber-300">
+                      🃏{gameState!.objectDeck.length}
+                    </span>
+                    <span title="Reserva Mega Frutas" className="text-fuchsia-300">
+                      ⭐{gameState!.megaFruitReserve.length}
+                    </span>
+                  </div>
+
+                  <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
+
+                  {/* Ronda / Turno */}
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="font-mono text-[10px] text-emerald-300/90">
+                      R{gameState!.roundNumber}
+                    </span>
+                    <h1 className="max-w-[92px] truncate font-semibold text-[#f7dcb4] sm:max-w-[140px]">
+                      {activePlayer!.name.replace(/\s*\(Bot \d\)/i, '')}
+                    </h1>
+                  </div>
+
+                  <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
+
+                  {/* Botones de ícono: 3D, Audio, Reglas, Salir */}
+                  <div className="flex items-center gap-1">
                     <button
                       id="btn-toggle-3d-mode"
                       type="button"
                       onClick={toggle3DMode}
-                      title={
+                      aria-label={is3DMode ? 'Cambiar a 2D ligero' : 'Activar modo 3D'}
+                      title={is3DMode ? 'Modo 3D activo (clic para 2D ligero)' : 'Modo 2D ligero (clic para 3D)'}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition ${
                         is3DMode
-                          ? 'Cambiar a modo 2D ligero para ahorrar batería'
-                          : 'Activar escenario interactivo 3D'
-                      }
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
-                        is3DMode
-                          ? 'border-amber-400/70 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
-                          : 'border-emerald-700/70 bg-emerald-950/80 text-emerald-200 hover:bg-emerald-900/80'
+                          ? 'border-amber-400/70 bg-amber-500/25 text-amber-200'
+                          : 'border-white/15 bg-white/5 text-stone-300'
                       }`}
                     >
-                      {is3DMode ? (
-                        <>
-                          <Box className="h-3.5 w-3.5" />
-                          <span>3D</span>
-                        </>
-                      ) : (
-                        <>
-                          <Layers className="h-3.5 w-3.5" />
-                          <span>2D ligero</span>
-                        </>
-                      )}
+                      {is3DMode ? <Box className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}
                     </button>
+
                     <button
                       id="btn-toggle-sound"
                       type="button"
                       onClick={handleToggleMute}
                       aria-label={isMuted ? 'Activar sonido' : 'Silenciar sonido'}
-                      title={isMuted ? 'Activar efectos de sonido' : 'Silenciar efectos de sonido'}
-                      className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition ${
+                      title={isMuted ? 'Activar audio' : 'Silenciar audio'}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition ${
                         isMuted
-                          ? 'border-stone-700 bg-stone-900/80 text-stone-400 hover:text-stone-200'
-                          : 'border-emerald-700/70 bg-emerald-950/80 text-emerald-200 hover:bg-emerald-900/80'
+                          ? 'border-white/10 bg-white/5 text-stone-400'
+                          : 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
                       }`}
                     >
-                      {isMuted ? (
-                        <VolumeX className="h-3.5 w-3.5" />
-                      ) : (
-                        <Volume2 className="h-3.5 w-3.5" />
-                      )}
+                      {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                     </button>
-                    <span className="hidden font-mono text-[11px] text-emerald-300 sm:inline">
-                      Ronda {gameState!.roundNumber}
-                    </span>
-                    <span className="rounded-md bg-emerald-950/90 px-2 py-0.5 font-semibold text-amber-200">
-                      {activePlayer!.name}
-                    </span>
+
+                    <button
+                      id="btn-open-rules-match"
+                      type="button"
+                      onClick={() => setIsRulesOpen(true)}
+                      aria-label="Cómo jugar"
+                      title="Reglas y Recetas"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#f7dcb4] transition hover:border-amber-400/60"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      id="btn-exit-match"
+                      type="button"
+                      onClick={returnToTitle}
+                      aria-label="Salir al menú"
+                      title="Volver al Menú Principal"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-rose-500/40 bg-rose-950/50 text-rose-200 transition hover:bg-rose-900/70"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </header>
 
-                {/* Alerta de error de regla en caso de selección inválida */}
+                {/* Alerta transitoria de regla */}
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="mx-2.5 mt-2 flex items-center justify-between rounded-xl border border-rose-500/60 bg-rose-950/80 px-3 py-2 text-xs text-rose-100 sm:mx-4"
+                    className="pointer-events-auto mt-1.5 flex items-center gap-2 rounded-full border border-rose-400/70 bg-rose-950/90 px-3.5 py-1 text-xs font-semibold text-rose-100 shadow-lg backdrop-blur-sm"
                   >
                     <span>{errorMessage}</span>
-                    <button
-                      type="button"
-                      onClick={clearError}
-                      className="ml-2 font-bold text-rose-200"
-                    >
+                    <button type="button" onClick={clearError} className="font-bold text-rose-200">
                       ✕
                     </button>
                   </div>
                 )}
 
-                {/* Rivales (2 o 3 Bots) */}
+                {/* Rivales (Cápsulas compactas flotando en esquinas superiores) */}
                 <RivalStrip
                   state={gameState!}
                   bots={botPlayers}
@@ -204,76 +234,75 @@ export const App: React.FC = () => {
                   expectedActorId={expectedActorId}
                   shakenPlayerId={shakenPlayerId}
                 />
+              </div>
 
-                {/* Mazos centrales, Reserva Mega Frutas y último evento */}
-                <TableCenterBar
-                  state={gameState!}
-                  onOpenLog={() => setIsLogOpenMobile((prev) => !prev)}
-                  onOpenRules={() => setIsRulesOpen(true)}
-                  onRestart={returnToTitle}
-                />
+              {/* ÁREA CENTRAL LIBRE (>=60% de la pantalla) PARA EL ESCENARIO 3D */}
+              <div className="pointer-events-none flex-1" aria-hidden="true" />
 
-                {/* Mesa visible del Jugador Humano */}
-                <PlayerTableZone
+              {/* ZONA INFERIOR: Widget compacto esquina izq + Mano en abanico centro + Pasar Turno esquina der */}
+              <div className="pointer-events-none flex flex-col items-stretch gap-1 px-2.5 pb-2 sm:flex-row sm:items-end sm:justify-between sm:px-4 sm:pb-3">
+                {/* Esquina inferior izquierda: Tu estado, frutas y Licuar */}
+                <div className="self-start">
+                  <PlayerTableZone
+                    state={gameState!}
+                    player={humanPlayer!}
+                    isHumanMainTurn={isHumanMainTurn}
+                    isShaken={shakenPlayerId === humanPlayer!.id}
+                    onOpenBlenderSheet={() => setIsBlenderOpen(true)}
+                    onDrinkJuice={(drinkInstanceId, reward) =>
+                      dispatchCommand({
+                        type: 'DRINK_JUICE_ACTION',
+                        playerId: humanPlayer!.id,
+                        drinkInstanceId,
+                        reward,
+                      })
+                    }
+                  />
+                </div>
+
+                {/* Centro inferior: Mano en abanico 100% transparente + botón Pasar Turno en esquina derecha */}
+                <PlayerHandDock
                   state={gameState!}
-                  player={humanPlayer!}
+                  human={humanPlayer!}
                   isHumanMainTurn={isHumanMainTurn}
-                  isShaken={shakenPlayerId === humanPlayer!.id}
-                  onOpenBlenderSheet={() => setIsBlenderOpen(true)}
-                  onDrinkJuice={(drinkInstanceId, reward) =>
+                  onRevealBlindCard={(cardInstanceId) =>
                     dispatchCommand({
-                      type: 'DRINK_JUICE_ACTION',
+                      type: 'REVEAL_BLIND_CARD',
                       playerId: humanPlayer!.id,
-                      drinkInstanceId,
-                      reward,
+                      cardInstanceId,
+                    })
+                  }
+                  onSkipBlindReveal={() =>
+                    dispatchCommand({
+                      type: 'SKIP_BLIND_REVEAL',
+                      playerId: humanPlayer!.id,
+                    })
+                  }
+                  onPlayObject={(cardInstanceId, payload) =>
+                    dispatchCommand({
+                      type: 'PLAY_OBJECT',
+                      playerId: humanPlayer!.id,
+                      cardInstanceId,
+                      payload,
+                    })
+                  }
+                  onPassTurn={() =>
+                    dispatchCommand({
+                      type: 'PASS_TURN',
+                      playerId: humanPlayer!.id,
                     })
                   }
                 />
               </div>
-
-              {/* Mano oculta del Jugador Humano */}
-              <PlayerHandDock
-                state={gameState!}
-                human={humanPlayer!}
-                isHumanMainTurn={isHumanMainTurn}
-                onRevealBlindCard={(cardInstanceId) =>
-                  dispatchCommand({
-                    type: 'REVEAL_BLIND_CARD',
-                    playerId: humanPlayer!.id,
-                    cardInstanceId,
-                  })
-                }
-                onSkipBlindReveal={() =>
-                  dispatchCommand({
-                    type: 'SKIP_BLIND_REVEAL',
-                    playerId: humanPlayer!.id,
-                  })
-                }
-                onPlayObject={(cardInstanceId, payload) =>
-                  dispatchCommand({
-                    type: 'PLAY_OBJECT',
-                    playerId: humanPlayer!.id,
-                    cardInstanceId,
-                    payload,
-                  })
-                }
-                onPassTurn={() =>
-                  dispatchCommand({
-                    type: 'PASS_TURN',
-                    playerId: humanPlayer!.id,
-                  })
-                }
-              />
-            </main>
-
-            {/* Registro de Eventos (Game Log) */}
-            <div className="relative z-10 flex">
-              <GameLogDrawer
-                entries={gameState!.log}
-                isOpenMobile={isLogOpenMobile}
-                onCloseMobile={() => setIsLogOpenMobile(false)}
-              />
             </div>
+
+            {/* Historial colapsable flotante en borde derecho + toast discreto */}
+            <GameLogDrawer
+              entries={gameState!.log}
+              isOpenMobile={isLogOpenMobile}
+              onOpen={() => setIsLogOpenMobile(true)}
+              onCloseMobile={() => setIsLogOpenMobile(false)}
+            />
 
             {/* Hub de Modales Interactivos (Reacciones, Selección de Objetivos, Blender, Fin de Partida) */}
             <GameModalsHub
