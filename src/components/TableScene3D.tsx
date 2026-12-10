@@ -76,11 +76,11 @@ const WEATHER_PRESETS: Record<
   },
 };
 
-const DRINK_COLORS: Record<DrinkType, { main: string; glow: string }> = {
-  agua_fruta: { main: '#38bdf8', glow: '#7dd3fc' },
-  batido_fruta: { main: '#f472b6', glow: '#f9a8d4' },
-  pulpa_fruta: { main: '#f59e0b', glow: '#fde047' },
-  jugo: { main: '#84cc16', glow: '#bef264' },
+const DRINK_COLORS: Record<DrinkType, { main: string; glow: string; foam: string }> = {
+  agua_fruta: { main: '#fb923c', glow: '#fde047', foam: '#ffedd5' },
+  batido_fruta: { main: '#f9a8d4', glow: '#fff1d6', foam: '#fffbeb' },
+  pulpa_fruta: { main: '#9333ea', glow: '#fbbf24', foam: '#fef08a' },
+  jugo: { main: '#a3e635', glow: '#fde047', foam: '#ecfccb' },
 };
 
 // Caché global para modelos .glb opcionales en /public/models/
@@ -835,7 +835,7 @@ const MagicTree3D: React.FC<MagicTree3DProps> = ({
   );
 };
 
-/** Chispas azul eléctrico para licuadoras afectadas por Desconexión o Tormenta Eléctrica */
+/** Chispas amarillas y azules dibujadas estilo caricatura con borde oscuro */
 const ElectricSparks3D: React.FC = () => {
   const sparksRef = useRef<THREE.Group>(null);
 
@@ -843,60 +843,317 @@ const ElectricSparks3D: React.FC = () => {
     if (!sparksRef.current) return;
     const t = clock.getElapsedTime();
     sparksRef.current.children.forEach((child, idx) => {
-      const phase = t * 9 + idx * 1.7;
-      const angle = phase * 0.9;
-      const radius = 0.42 + (idx % 2) * 0.14;
+      const phase = t * 9.5 + idx * 1.45;
+      const angle = phase * 0.85;
+      const radius = 0.44 + (idx % 2) * 0.16;
       child.position.set(
         Math.cos(angle) * radius,
-        0.45 + (Math.sin(phase * 1.4) + 1) * 0.42,
+        0.42 + (Math.sin(phase * 1.4) + 1) * 0.48,
         Math.sin(angle) * radius,
       );
-      child.rotation.set(phase, phase * 1.3, 0);
-      const blink = Math.sin(t * 26 + idx * 2.3) > -0.25 ? 1 : 0.01;
+      child.rotation.set(phase, phase * 1.2, (idx % 2 === 0 ? 1 : -1) * 0.6);
+      const blink = Math.sin(t * 24 + idx * 2.1) > -0.3 ? 1 : 0.01;
       child.scale.setScalar(blink);
     });
   });
 
   return (
     <group ref={sparksRef}>
-      {[0, 1, 2, 3, 4].map((i) => (
+      {[0, 1, 2, 3, 4, 5].map((i) => (
         <mesh key={i}>
-          <octahedronGeometry args={[0.085, 0]} />
-          <meshBasicMaterial color={i % 2 === 0 ? '#38bdf8' : '#e0f2fe'} />
+          {i % 2 === 0 ? (
+            <coneGeometry args={[0.075, 0.28, 4]} />
+          ) : (
+            <octahedronGeometry args={[0.1, 0]} />
+          )}
+          <meshStandardMaterial
+            color={i % 2 === 0 ? '#fde047' : '#38bdf8'}
+            emissive={i % 2 === 0 ? '#facc15' : '#0ea5e9'}
+            emissiveIntensity={1.1}
+            flatShading
+          />
+          <Edges threshold={12} color={INK} />
         </mesh>
       ))}
     </group>
   );
 };
 
-/** Domo/escudo verde translúcido para jugadores con Pesticida activo */
+/** Escudo burbuja verde brillante estilo caricatura (Pesticida) */
 const PesticideDome3D: React.FC = () => {
-  const domeRef = useRef<THREE.Mesh>(null);
+  const domeRef = useRef<THREE.Group>(null);
 
   useFrame(({ clock }) => {
     if (!domeRef.current) return;
-    const pulse = 1 + Math.sin(clock.getElapsedTime() * 2.5) * 0.03;
+    const pulse = 1 + Math.sin(clock.getElapsedTime() * 2.8) * 0.035;
     domeRef.current.scale.setScalar(pulse);
   });
 
   return (
-    <group position={[0, 0.04, 0]}>
-      <mesh ref={domeRef}>
-        <sphereGeometry args={[0.88, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+    <group ref={domeRef} position={[0, 0.04, 0]}>
+      <mesh>
+        <sphereGeometry args={[0.92, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial
           color="#22c55e"
-          emissive="#16a34a"
-          emissiveIntensity={0.45}
+          emissive="#4ade80"
+          emissiveIntensity={0.65}
           transparent
-          opacity={0.28}
+          opacity={0.32}
           side={THREE.DoubleSide}
-          roughness={0.2}
+          roughness={0.12}
         />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <ringGeometry args={[0.8, 0.9, 18]} />
-        <meshBasicMaterial color="#4ade80" side={THREE.DoubleSide} transparent opacity={0.85} />
+      {/* Brillo caricatura en la burbuja */}
+      <mesh position={[-0.32, 0.68, 0.42]} rotation={[-0.4, -0.5, 0.3]}>
+        <circleGeometry args={[0.16, 8]} />
+        <meshBasicMaterial color="#dcfce7" transparent opacity={0.78} side={THREE.DoubleSide} />
       </mesh>
+      {/* Aro base brillante con borde oscuro */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <ringGeometry args={[0.82, 0.94, 20]} />
+        <meshBasicMaterial color="#4ade80" side={THREE.DoubleSide} transparent opacity={0.92} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <ringGeometry args={[0.94, 0.99, 20]} />
+        <meshBasicMaterial color={INK} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+};
+
+/** Nubes de polvo/humo estilo caricatura con borde grueso (Moho, Plaga, Mosca) */
+const CartoonSmokePuffs3D: React.FC<{ position: [number, number, number]; spawnedAt: number }> = ({
+  position,
+  spawnedAt,
+}) => {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(() => {
+    if (!groupRef.current) return;
+    const elapsed = (performance.now() - spawnedAt) / 1000;
+    const p = Math.min(1, elapsed / 1.7);
+    groupRef.current.children.forEach((child, idx) => {
+      const angle = (idx / 6) * Math.PI * 2;
+      const dist = 0.25 + p * 0.95;
+      child.position.set(
+        Math.cos(angle) * dist,
+        0.25 + p * (0.75 + (idx % 2) * 0.35),
+        Math.sin(angle) * dist,
+      );
+      const s = p < 0.3 ? (p / 0.3) * 1.15 : Math.max(0.01, (1 - p) * 1.45);
+      child.scale.setScalar(s);
+      child.rotation.y = elapsed * 1.5 + idx;
+    });
+  });
+
+  return (
+    <group ref={groupRef} position={position}>
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <mesh key={i}>
+          <dodecahedronGeometry args={[0.28, 0]} />
+          <meshStandardMaterial
+            color={i % 2 === 0 ? '#a3a88b' : '#cbd5c0'}
+            roughness={0.95}
+            flatShading
+          />
+          <Edges threshold={12} color={INK} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+/** Ondas de sonar rojas expansivas estilo caricatura (Ecolocalización) */
+const RedSonarWaves3D: React.FC<{ position: [number, number, number]; spawnedAt: number }> = ({
+  position,
+  spawnedAt,
+}) => {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(() => {
+    if (!groupRef.current) return;
+    const elapsed = (performance.now() - spawnedAt) / 1000;
+    groupRef.current.children.forEach((child, idx) => {
+      const localP = ((elapsed - idx * 0.24) / 1.15);
+      if (localP <= 0 || localP >= 1) {
+        child.visible = false;
+        return;
+      }
+      child.visible = true;
+      const s = 0.4 + localP * 2.4;
+      child.scale.setScalar(s);
+      child.position.y = 0.28 + localP * 0.5;
+    });
+  });
+
+  return (
+    <group ref={groupRef} position={position}>
+      {[0, 1, 2].map((i) => (
+        <group key={i} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+          <mesh>
+            <ringGeometry args={[0.42, 0.56, 22]} />
+            <meshBasicMaterial color="#ef4444" side={THREE.DoubleSide} transparent opacity={0.9} />
+          </mesh>
+          <mesh position={[0, 0, -0.01]}>
+            <ringGeometry args={[0.56, 0.62, 22]} />
+            <meshBasicMaterial color={INK} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+};
+
+/** Espirales y estrellas giratorias estilo caricatura sobre jugadores con Rata Ciega */
+const DizzyStars3D: React.FC<{ position: [number, number, number] }> = ({ position }) => {
+  const ref = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    const t = clock.getElapsedTime();
+    ref.current.rotation.y = t * 2.6;
+    ref.current.position.y = position[1] + 1.55 + Math.sin(t * 3.5) * 0.08;
+  });
+
+  return (
+    <group ref={ref} position={[position[0], position[1] + 1.55, position[2]]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.38, 0.45, 20]} />
+        <meshBasicMaterial color="#fde047" side={THREE.DoubleSide} transparent opacity={0.85} />
+      </mesh>
+      {[0, 1, 2].map((i) => {
+        const a = (i / 3) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.42, 0.05, Math.sin(a) * 0.42]}>
+            <octahedronGeometry args={[0.11, 0]} />
+            <meshStandardMaterial
+              color="#fde047"
+              emissive="#f59e0b"
+              emissiveIntensity={1.0}
+              flatShading
+            />
+            <Edges threshold={12} color={INK} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+};
+
+/** Burbujas grandes caricatura subiendo dentro del vaso de la licuadora */
+const BlenderBubbles3D: React.FC<{ color: string; active: boolean }> = ({ color, active }) => {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!active || !groupRef.current) return;
+    const t = clock.getElapsedTime();
+    groupRef.current.children.forEach((child, idx) => {
+      const cycle = (t * 1.15 + idx * 0.37) % 1;
+      const angle = idx * 1.6 + t * 2.2;
+      const r = 0.08 + (idx % 3) * 0.05;
+      child.position.set(Math.cos(angle) * r, 0.48 + cycle * 0.62, Math.sin(angle) * r);
+      const popScale = cycle > 0.85 ? (1 - cycle) / 0.15 : 0.75 + Math.sin(cycle * Math.PI) * 0.45;
+      child.scale.setScalar(Math.max(0.01, popScale));
+    });
+  });
+
+  if (!active) return null;
+
+  return (
+    <group ref={groupRef}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh key={i}>
+          <icosahedronGeometry args={[0.075, 0]} />
+          <meshStandardMaterial color={color} emissive="#ffffff" emissiveIntensity={0.35} flatShading />
+          <Edges threshold={15} color={INK} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+/** Frutas 3D cayendo dentro del vaso al iniciar una bebida */
+const BlenderFruitDrop3D: React.FC<{ fruits: string[]; startedAt: number }> = ({
+  fruits,
+  startedAt,
+}) => {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(() => {
+    if (!groupRef.current) return;
+    const elapsed = (performance.now() - startedAt) / 1000;
+    groupRef.current.children.forEach((child, idx) => {
+      const localT = elapsed - idx * 0.12;
+      if (localT <= 0 || localT >= 0.58) {
+        child.visible = false;
+        return;
+      }
+      child.visible = true;
+      const p = localT / 0.58;
+      child.position.set((idx - 1) * 0.12 * (1 - p), THREE.MathUtils.lerp(2.2, 0.72, p * p), 0);
+      child.rotation.x = localT * 7;
+      child.scale.setScalar(0.55 * (1 - p * 0.35));
+    });
+  });
+
+  return (
+    <group ref={groupRef}>
+      {fruits.slice(0, 3).map((ft, idx) => (
+        <group key={idx} visible={false}>
+          <Fruit3D fruitType={ft} position={[0, 0, 0]} />
+        </group>
+      ))}
+    </group>
+  );
+};
+
+/** Salpicadura de espuma y gotas de jugo estilo caricatura al completar una bebida */
+const BlenderSplash3D: React.FC<{ color: string; foamColor: string; triggeredAt: number }> = ({
+  color,
+  foamColor,
+  triggeredAt,
+}) => {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(() => {
+    if (!groupRef.current) return;
+    const elapsed = (performance.now() - triggeredAt) / 1000;
+    const duration = 1.05;
+    if (elapsed >= duration) {
+      groupRef.current.visible = false;
+      return;
+    }
+    groupRef.current.visible = true;
+    const p = elapsed / duration;
+    groupRef.current.children.forEach((child, idx) => {
+      const angle = (idx / 8) * Math.PI * 2;
+      const speed = 0.75 + (idx % 3) * 0.28;
+      const dist = p * speed;
+      const height = 1.2 + Math.sin(p * Math.PI) * (0.85 + (idx % 2) * 0.35) - p * p * 0.35;
+      child.position.set(Math.cos(angle) * dist, height, Math.sin(angle) * dist);
+      child.scale.setScalar(Math.max(0.01, (1 - p * 0.85) * (idx % 2 === 0 ? 1.15 : 0.85)));
+      child.rotation.z = elapsed * 5 + idx;
+    });
+  });
+
+  return (
+    <group ref={groupRef}>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        <mesh key={i}>
+          {i % 2 === 0 ? (
+            <dodecahedronGeometry args={[0.14, 0]} />
+          ) : (
+            <coneGeometry args={[0.08, 0.2, 5]} />
+          )}
+          <meshStandardMaterial
+            color={i % 2 === 0 ? foamColor : color}
+            emissive={color}
+            emissiveIntensity={0.35}
+            flatShading
+          />
+          <Edges threshold={12} color={INK} />
+        </mesh>
+      ))}
     </group>
   );
 };
@@ -904,7 +1161,10 @@ const PesticideDome3D: React.FC = () => {
 interface Blender3DProps {
   position: [number, number, number];
   drinkType: DrinkType | null;
+  jobFruits: string[];
   turnsRemaining: number;
+  completedCount: number;
+  lastCompletedDrinkType: DrinkType | null;
   isPaused: boolean;
   isBlocked: boolean;
   hasPesticide: boolean;
@@ -912,11 +1172,14 @@ interface Blender3DProps {
   isDangerClose: boolean;
 }
 
-/** Licuadora reactiva con vibración, giro brillante, anillo de progreso, chispas y domo de Pesticida */
+/** Licuadora reactiva con frutas cayendo, líquido girando, burbujas, salpicadura, chispas y domo de Pesticida */
 const Blender3D: React.FC<Blender3DProps> = ({
   position,
   drinkType,
+  jobFruits,
   turnsRemaining,
+  completedCount,
+  lastCompletedDrinkType,
   isPaused,
   isBlocked,
   hasPesticide,
@@ -926,6 +1189,40 @@ const Blender3D: React.FC<Blender3DProps> = ({
   const glb = useOptionalGlbModel('licuadora');
   const shakeRef = useRef<THREE.Group>(null);
   const pitcherRef = useRef<THREE.Group>(null);
+  const liquidRef = useRef<THREE.Mesh>(null);
+
+  const prevDrinkRef = useRef<DrinkType | null>(drinkType);
+  const prevCompletedRef = useRef<number>(completedCount);
+  const [dropAnim, setDropAnim] = useState<{ fruits: string[]; at: number } | null>(null);
+  const [splashAnim, setSplashAnim] = useState<{ color: string; foam: string; at: number } | null>(
+    null,
+  );
+
+  // Detectar inicio de nueva bebida -> frutas 3D caen al vaso
+  useEffect(() => {
+    if (drinkType && prevDrinkRef.current === null) {
+      const at = performance.now();
+      setDropAnim({ fruits: jobFruits.length > 0 ? jobFruits : ['fresa', 'mango', 'naranja'], at });
+      const timer = window.setTimeout(() => setDropAnim(null), 950);
+      prevDrinkRef.current = drinkType;
+      return () => window.clearTimeout(timer);
+    }
+    prevDrinkRef.current = drinkType;
+    return undefined;
+  }, [drinkType, jobFruits]);
+
+  // Detectar bebida completada -> salpicadura de espuma y gotas de jugo
+  useEffect(() => {
+    if (completedCount > prevCompletedRef.current) {
+      const palette = DRINK_COLORS[lastCompletedDrinkType ?? 'agua_fruta'];
+      setSplashAnim({ color: palette.main, foam: palette.foam, at: performance.now() });
+      const timer = window.setTimeout(() => setSplashAnim(null), 1150);
+      prevCompletedRef.current = completedCount;
+      return () => window.clearTimeout(timer);
+    }
+    prevCompletedRef.current = completedCount;
+    return undefined;
+  }, [completedCount, lastCompletedDrinkType]);
 
   const isBlending = drinkType !== null;
   const isElectrified = isPaused || isBlocked;
@@ -949,6 +1246,11 @@ const Blender3D: React.FC<Blender3DProps> = ({
 
     if (pitcherRef.current && isBlending && !isElectrified) {
       pitcherRef.current.rotation.y += delta * 2.6;
+    }
+
+    if (liquidRef.current && isBlending && !isElectrified) {
+      liquidRef.current.rotation.y -= delta * 5.2;
+      liquidRef.current.scale.y = 1 + Math.sin(t * 11) * 0.08;
     }
   });
 
@@ -986,7 +1288,7 @@ const Blender3D: React.FC<Blender3DProps> = ({
               <meshStandardMaterial
                 color="#e0f2fe"
                 transparent
-                opacity={0.48}
+                opacity={0.44}
                 roughness={0.18}
                 flatShading
               />
@@ -994,12 +1296,12 @@ const Blender3D: React.FC<Blender3DProps> = ({
             </mesh>
 
             {isBlending && drinkPalette && (
-              <mesh position={[0, 0.68, 0]}>
-                <cylinderGeometry args={[0.31, 0.24, 0.48, 7]} />
+              <mesh ref={liquidRef} position={[0, 0.68, 0]}>
+                <cylinderGeometry args={[0.31, 0.24, 0.5, 7]} />
                 <meshStandardMaterial
                   color={isElectrified ? '#38bdf8' : drinkPalette.main}
                   emissive={isElectrified ? '#0ea5e9' : drinkPalette.glow}
-                  emissiveIntensity={isElectrified ? 0.5 : 0.8}
+                  emissiveIntensity={isElectrified ? 0.5 : 0.78}
                   flatShading
                 />
               </mesh>
@@ -1012,6 +1314,23 @@ const Blender3D: React.FC<Blender3DProps> = ({
             </mesh>
           </group>
         </>
+      )}
+
+      {/* Burbujas grandes caricatura subiendo dentro del vaso */}
+      {isBlending && drinkPalette && !isElectrified && (
+        <BlenderBubbles3D color={drinkPalette.foam} active />
+      )}
+
+      {/* Frutas cayendo al vaso al iniciar bebida */}
+      {dropAnim && <BlenderFruitDrop3D fruits={dropAnim.fruits} startedAt={dropAnim.at} />}
+
+      {/* Salpicadura de espuma y gotas de jugo al completarse */}
+      {splashAnim && (
+        <BlenderSplash3D
+          color={splashAnim.color}
+          foamColor={splashAnim.foam}
+          triggeredAt={splashAnim.at}
+        />
       )}
 
       {isBlending && drinkPalette && (
@@ -1320,6 +1639,13 @@ interface TableSceneContentProps {
   weather: WeatherMode;
 }
 
+interface BurstVfx3D {
+  id: number;
+  kind: 'smoke' | 'sonar';
+  position: [number, number, number];
+  spawnedAt: number;
+}
+
 const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather }) => {
   const bots = state.players.filter((p) => p.isBot);
   const activePlayerId = state.players[state.currentPlayerIndex]?.id;
@@ -1327,6 +1653,7 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather })
   const [shakeTrigger, setShakeTrigger] = useState(0);
   const [bonusFlashTrigger, setBonusFlashTrigger] = useState(0);
   const [fallingFruits, setFallingFruits] = useState<FallingFruitItem[]>([]);
+  const [burstVfx, setBurstVfx] = useState<BurstVfx3D[]>([]);
 
   const prevRoundRef = useRef<number>(state.roundNumber);
   const lastProcessedLogIdRef = useRef<string | null>(
@@ -1373,6 +1700,14 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather })
 
     let shouldShake = false;
     let bonusCount = 0;
+    const newBursts: BurstVfx3D[] = [];
+    const now = performance.now();
+
+    const getPlayerPosById = (playerId: string | undefined): [number, number, number] => {
+      const p = state.players.find((pl) => pl.id === playerId) ?? state.players[0];
+      const bIdx = bots.findIndex((b) => b.id === p.id);
+      return getPlayerAreaLayout(p, bIdx, bots.length).blenderPos;
+    };
 
     for (const entry of newEntries) {
       const msg = entry.message.toLowerCase();
@@ -1385,6 +1720,35 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather })
       } else if (entry.category === 'draw' || (msg.includes('roba') && msg.includes('fruta'))) {
         shouldShake = true;
       }
+
+      if (msg.includes('moho') || msg.includes('plaga') || msg.includes('mosca')) {
+        const target = state.players.find(
+          (pl) => pl.id !== entry.actorId && entry.message.includes(pl.name),
+        );
+        newBursts.push({
+          id: fallIdCounterRef.current++,
+          kind: 'smoke',
+          position: getPlayerPosById(target?.id ?? entry.actorId),
+          spawnedAt: now,
+        });
+      }
+
+      if (msg.includes('ecolocalización') || msg.includes('ecolocalizacion')) {
+        newBursts.push({
+          id: fallIdCounterRef.current++,
+          kind: 'sonar',
+          position: getPlayerPosById(entry.actorId),
+          spawnedAt: now,
+        });
+      }
+    }
+
+    if (newBursts.length > 0) {
+      setBurstVfx((prev) => [...prev.slice(-4), ...newBursts]);
+      const ids = new Set(newBursts.map((b) => b.id));
+      window.setTimeout(() => {
+        setBurstVfx((prev) => prev.filter((b) => !ids.has(b.id)));
+      }, 1850);
     }
 
     if (bonusCount > 0) {
@@ -1394,7 +1758,7 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather })
       setShakeTrigger((v) => v + 1);
       spawnFallingFruits(1, false);
     }
-  }, [state.log]);
+  }, [state.log, state.players, bots]);
 
   const handleFallingFruitDone = (id: number) => {
     setFallingFruits((prev) => prev.filter((item) => item.id !== id));
@@ -1417,11 +1781,25 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather })
         <FallingFruitMesh key={item.id} item={item} onDone={handleFallingFruitDone} />
       ))}
 
+      {/* VFX caricatura transitorios: nubes de humo y ondas de sonar rojas */}
+      {burstVfx.map((vfx) =>
+        vfx.kind === 'smoke' ? (
+          <CartoonSmokePuffs3D key={vfx.id} position={vfx.position} spawnedAt={vfx.spawnedAt} />
+        ) : (
+          <RedSonarWaves3D key={vfx.id} position={vfx.position} spawnedAt={vfx.spawnedAt} />
+        ),
+      )}
+
       {state.players.map((player) => {
         const botIdx = bots.findIndex((b) => b.id === player.id);
         const layout = getPlayerAreaLayout(player, botIdx, bots.length);
         const visibleFruits = player.tableFruits.slice(0, 8);
         const job = player.blender.inProgress;
+        const isBlind = player.hand.some((c) => c.hiddenForOwner);
+        const lastCompleted =
+          player.completedDrinks.length > 0
+            ? player.completedDrinks[player.completedDrinks.length - 1].type
+            : null;
 
         const isDanger =
           !state.winnerId &&
@@ -1433,13 +1811,19 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather })
             <Blender3D
               position={layout.blenderPos}
               drinkType={job ? job.drink : null}
+              jobFruits={job ? job.fruits.map((f) => f.type) : []}
               turnsRemaining={job ? job.turnsRemaining : 0}
+              completedCount={player.completedDrinks.length}
+              lastCompletedDrinkType={lastCompleted}
               isPaused={player.blender.isPaused}
               isBlocked={player.blender.isBlockedFromStarting}
               hasPesticide={player.hasPesticide}
               isActiveTurn={activePlayerId === player.id}
               isDangerClose={isDanger}
             />
+
+            {/* Espirales/estrellas giratorias si el jugador sufre Rata Ciega */}
+            {isBlind && <DizzyStars3D position={layout.blenderPos} />}
 
             {visibleFruits.map((fruit, fIdx) => {
               const col = fIdx % 4;

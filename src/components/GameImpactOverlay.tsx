@@ -125,6 +125,10 @@ export const GameImpactOverlay: React.FC<GameImpactOverlayProps> = ({
   const [dangerBanner, setDangerBanner] = useState<DangerBannerEvent | null>(null);
   const [specialBanner, setSpecialBanner] = useState<SpecialBannerEvent | null>(null);
   const [diceEvent, setDiceEvent] = useState<DiceRollEvent | null>(null);
+  const [comicVfx, setComicVfx] = useState<{
+    id: number;
+    kind: 'sparks' | 'smoke' | 'sonar' | 'dizzy' | 'shield';
+  } | null>(null);
 
   const eventIdRef = useRef(1);
   const prevDangerIdsRef = useRef<Set<string>>(new Set());
@@ -304,6 +308,7 @@ export const GameImpactOverlay: React.FC<GameImpactOverlayProps> = ({
           subtitle: entry.message,
           effect: 'shake',
         };
+        setComicVfx({ id: eventIdRef.current++, kind: 'dizzy' });
         const targetId = findTargetId();
         if (targetId) onShakePlayer(targetId);
       } else if (msg.includes('moho')) {
@@ -314,9 +319,17 @@ export const GameImpactOverlay: React.FC<GameImpactOverlayProps> = ({
           subtitle: entry.message,
           effect: 'shake',
         };
+        setComicVfx({ id: eventIdRef.current++, kind: 'smoke' });
         const targetId = findTargetId();
         if (targetId) onShakePlayer(targetId);
+      } else if (msg.includes('plaga') || msg.includes('mosca')) {
+        setComicVfx({ id: eventIdRef.current++, kind: 'smoke' });
+      } else if (msg.includes('ecolocalización') || msg.includes('ecolocalizacion')) {
+        setComicVfx({ id: eventIdRef.current++, kind: 'sonar' });
+      } else if (msg.includes('pesticida')) {
+        setComicVfx({ id: eventIdRef.current++, kind: 'shield' });
       } else if (msg.includes('desconexión') || msg.includes('desconexion')) {
+        setComicVfx({ id: eventIdRef.current++, kind: 'sparks' });
         if (!soundPlayed) {
           playThunder();
           soundPlayed = true;
@@ -334,16 +347,97 @@ export const GameImpactOverlay: React.FC<GameImpactOverlayProps> = ({
       }
     }
 
+    if (specialToShow?.cardId === 'tormenta_electrica') {
+      setComicVfx({ id: eventIdRef.current++, kind: 'sparks' });
+    }
+
+    const timers: number[] = [];
     if (specialToShow) {
       setSpecialBanner(specialToShow);
-      const timer = window.setTimeout(() => setSpecialBanner(null), 1200);
-      return () => window.clearTimeout(timer);
+      timers.push(window.setTimeout(() => setSpecialBanner(null), 1200));
     }
-    return undefined;
+    timers.push(window.setTimeout(() => setComicVfx(null), 1150));
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
   }, [state.log, state.players, onShakePlayer]);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
+      {/* VFX estilo caricatura/cómic con trazo negro grueso */}
+      <AnimatePresence>
+        {comicVfx && (
+          <motion.div
+            key={`comic-${comicVfx.id}`}
+            initial={{ opacity: 0, scale: 0.7 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 1.15 }}
+            transition={{ duration: 0.35 }}
+            className="fixed inset-0 z-40 flex items-center justify-center"
+          >
+            {comicVfx.kind === 'sparks' && (
+              <svg viewBox="0 0 220 220" className="h-56 w-56 drop-shadow-xl">
+                <polygon
+                  points="118,16 74,106 112,106 96,204 154,94 114,94"
+                  fill="#fde047"
+                  stroke="#160d07"
+                  strokeWidth="6"
+                  strokeLinejoin="round"
+                />
+                <polygon
+                  points="44,64 62,84 36,96 68,116 42,126"
+                  fill="#38bdf8"
+                  stroke="#160d07"
+                  strokeWidth="5"
+                  strokeLinejoin="round"
+                />
+                <polygon
+                  points="182,58 164,78 190,92 162,110"
+                  fill="#38bdf8"
+                  stroke="#160d07"
+                  strokeWidth="5"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+            {comicVfx.kind === 'smoke' && (
+              <svg viewBox="0 0 240 160" className="h-44 w-64 drop-shadow-xl">
+                <g fill="#c2c9a9" stroke="#160d07" strokeWidth="6" strokeLinejoin="round">
+                  <circle cx="72" cy="92" r="34" />
+                  <circle cx="122" cy="70" r="44" />
+                  <circle cx="170" cy="94" r="32" />
+                  <circle cx="114" cy="108" r="28" />
+                </g>
+              </svg>
+            )}
+            {comicVfx.kind === 'sonar' && (
+              <svg viewBox="0 0 220 220" className="h-60 w-60">
+                <circle cx="110" cy="110" r="36" fill="none" stroke="#ef4444" strokeWidth="8" />
+                <circle cx="110" cy="110" r="66" fill="none" stroke="#160d07" strokeWidth="11" />
+                <circle cx="110" cy="110" r="66" fill="none" stroke="#ef4444" strokeWidth="6" />
+                <circle cx="110" cy="110" r="96" fill="none" stroke="#ef4444" strokeWidth="5" strokeDasharray="16 10" />
+              </svg>
+            )}
+            {comicVfx.kind === 'dizzy' && (
+              <svg viewBox="0 0 220 140" className="h-36 w-56 drop-shadow-xl">
+                <ellipse cx="110" cy="74" rx="76" ry="24" fill="none" stroke="#160d07" strokeWidth="8" />
+                <ellipse cx="110" cy="74" rx="76" ry="24" fill="none" stroke="#fde047" strokeWidth="4" strokeDasharray="14 8" />
+                <polygon points="48,46 54,60 68,62 57,72 60,86 48,79 36,86 39,72 28,62 42,60" fill="#fde047" stroke="#160d07" strokeWidth="4" />
+                <polygon points="172,42 178,56 192,58 181,68 184,82 172,75 160,82 163,68 152,58 166,56" fill="#fb923c" stroke="#160d07" strokeWidth="4" />
+              </svg>
+            )}
+            {comicVfx.kind === 'shield' && (
+              <svg viewBox="0 0 200 200" className="h-48 w-48 drop-shadow-xl">
+                <circle cx="100" cy="100" r="76" fill="#22c55e" fillOpacity="0.32" stroke="#160d07" strokeWidth="7" />
+                <circle cx="100" cy="100" r="71" fill="none" stroke="#4ade80" strokeWidth="5" />
+                <path d="M58 72 Q76 52 104 54" fill="none" stroke="#dcfce7" strokeWidth="8" strokeLinecap="round" />
+              </svg>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Efecto de pantalla: Flash azul eléctrico (Tormenta Eléctrica) */}
       <AnimatePresence>
         {specialBanner?.effect === 'electric' && (

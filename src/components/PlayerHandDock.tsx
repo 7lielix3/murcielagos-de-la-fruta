@@ -16,6 +16,7 @@ import type {
   PlayerState,
 } from '../engine/types.ts';
 import { playCardSlide } from '../utils/soundFX.ts';
+import { Card3DVolume } from './Card3DVolume.tsx';
 import { CardArtwork } from './CardArtwork.tsx';
 
 interface PlayerHandDockProps {
@@ -827,15 +828,17 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
                               isSelected
                                 ? 'ring-2 ring-amber-400 shadow-[0_12px_28px_rgba(245,158,11,0.45)]'
                                 : isActionPlayable
-                                  ? 'ring-1 ring-emerald-400/50 shadow-lg'
-                                  : 'opacity-95 shadow-md'
+                                  ? 'ring-1 ring-emerald-400/50'
+                                  : 'opacity-95'
                             }`}
                           >
-                            <CardArtwork
-                              assetId={card.type}
-                              alt={meta.name}
-                              className="h-full w-full"
-                            />
+                            <Card3DVolume maxTilt={11} thickness="sm" className="h-full w-full">
+                              <CardArtwork
+                                assetId={card.type}
+                                alt={meta.name}
+                                className="h-full w-full"
+                              />
+                            </Card3DVolume>
                           </div>
 
                           <div
@@ -923,7 +926,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
               className="w-full max-w-md rounded-3xl border border-[#9e6730]/60 bg-[#22160d] p-4 shadow-2xl sm:p-5"
             >
               {!isSelectingTarget ? (
-                /* Paso 1: Carta ampliada con arte completo + "Jugar carta" y "Volver" */
+                /* Paso 1: Carta ampliada con volumen 3D interactivo + "Jugar carta" y "Volver" */
                 <div className="flex flex-col items-center text-center">
                   <motion.div
                     initial={{ y: 18, scale: 0.9 }}
@@ -931,11 +934,13 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
                     transition={{ type: 'spring', stiffness: 320, damping: 24 }}
                     className="mb-3"
                   >
-                    <CardArtwork
-                      assetId={inspectedCard.type}
-                      alt={OBJECT_CARD_META[inspectedCard.type].name}
-                      className="aspect-[2/3] w-44 sm:w-48"
-                    />
+                    <Card3DVolume maxTilt={16} thickness="md" className="aspect-[2/3] w-44 sm:w-48">
+                      <CardArtwork
+                        assetId={inspectedCard.type}
+                        alt={OBJECT_CARD_META[inspectedCard.type].name}
+                        className="h-full w-full"
+                      />
+                    </Card3DVolume>
                   </motion.div>
 
                   <span className="rounded-lg border border-[#9e6730]/40 bg-[#322013] px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
