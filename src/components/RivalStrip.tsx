@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { CupSoda, Pause, Zap } from 'lucide-react';
 import {
   DRINK_RECIPES,
@@ -9,6 +9,7 @@ import {
 } from '../engine/constants.ts';
 import { getBlindCardCount, getPlayerPoints } from '../engine/gameEngine.ts';
 import type { GameState, PlayerState } from '../engine/types.ts';
+import type { BotSpeechBubbleData } from '../hooks/useBotChatter.ts';
 import { BatAvatar, getPlayerBatExpression } from './BatAvatar.tsx';
 import { CardArtwork } from './CardArtwork.tsx';
 import { isPlayerDangerClose } from './GameImpactOverlay.tsx';
@@ -19,6 +20,7 @@ interface RivalStripProps {
   activePlayerId: string;
   expectedActorId: string | null;
   shakenPlayerId?: string | null;
+  botBubbles?: Record<string, BotSpeechBubbleData>;
 }
 
 export const RivalStrip: React.FC<RivalStripProps> = ({
@@ -27,6 +29,7 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
   activePlayerId,
   expectedActorId,
   shakenPlayerId = null,
+  botBubbles = {},
 }) => {
   return (
     <section
@@ -45,19 +48,20 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
         const batExpression = getPlayerBatExpression(bot, state);
         const isDanger = isPlayerDangerClose(bot) && !state.winnerId;
         const isShaken = shakenPlayerId === bot.id;
+        const speechBubble = botBubbles[bot.id];
 
         return (
-          <article
-            key={bot.id}
-            id={`rival-panel-${bot.id}`}
-            className={`pointer-events-auto w-[166px] max-w-[46vw] rounded-2xl border bg-black/55 px-2 py-1.5 shadow-lg backdrop-blur-sm transition sm:w-[205px] ${
-              isShaken ? 'animate-impact-shake' : ''
-            } ${
-              isTurn || isResponding
-                ? 'border-amber-400/85 ring-1 ring-amber-400/40'
-                : 'border-[#9e6730]/40'
-            }`}
-          >
+          <div key={bot.id} className="relative flex flex-col items-start">
+            <article
+              id={`rival-panel-${bot.id}`}
+              className={`pointer-events-auto w-[166px] max-w-[46vw] rounded-2xl border bg-black/55 px-2 py-1.5 shadow-lg backdrop-blur-sm transition sm:w-[205px] ${
+                isShaken ? 'animate-impact-shake' : ''
+              } ${
+                isTurn || isResponding
+                  ? 'border-amber-400/85 ring-1 ring-amber-400/40'
+                  : 'border-[#9e6730]/40'
+              }`}
+            >
             {/* Fila superior: Avatar + Nombre + Puntos + Ícono Licuadora */}
             <div className="flex items-center gap-1.5">
               <BatAvatar
@@ -157,7 +161,28 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
                 ))}
               </div>
             )}
-          </article>
+            </article>
+
+            {/* Globo de diálogo estilo cómic (2.5s) */}
+            <AnimatePresence>
+              {speechBubble && (
+                <motion.div
+                  key={speechBubble.id}
+                  initial={{ opacity: 0, scale: 0.72, y: -6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.8, y: -4 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                  className="pointer-events-none relative mt-1.5 max-w-[175px] rounded-2xl border-2 border-[#1a110a] bg-[#fff8eb] px-2.5 py-1.5 text-[11px] font-extrabold leading-tight text-[#1a110a] shadow-lg sm:max-w-[210px]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1.5 left-5 h-2.5 w-2.5 rotate-45 border-l-2 border-t-2 border-[#1a110a] bg-[#fff8eb]"
+                  />
+                  {speechBubble.text}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         );
       })}
     </section>

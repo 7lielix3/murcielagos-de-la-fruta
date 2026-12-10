@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CupSoda, Pause, Zap } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { CupSoda, Pause, Smile, Zap } from 'lucide-react';
 import {
   DRINK_RECIPES,
   FRUIT_NAMES,
@@ -8,6 +9,8 @@ import {
 import { getBlindCardCount, getPlayerPoints } from '../engine/gameEngine.ts';
 import { findAvailableRecipesForPlayer } from '../engine/recipes.ts';
 import type { GameState, JuiceDrawReward, PlayerState } from '../engine/types.ts';
+import type { HumanReactionBubbleData } from '../hooks/useBotChatter.ts';
+import { PLAYER_REACTIONS, type PlayerReactionId } from '../utils/botChatter.ts';
 import { BatAvatar, getPlayerBatExpression } from './BatAvatar.tsx';
 import { CardArtwork } from './CardArtwork.tsx';
 import { isPlayerDangerClose } from './GameImpactOverlay.tsx';
@@ -17,6 +20,8 @@ interface PlayerTableZoneProps {
   player: PlayerState;
   isHumanMainTurn: boolean;
   isShaken?: boolean;
+  humanReaction?: HumanReactionBubbleData | null;
+  onSendReaction?: (reactionId: PlayerReactionId) => void;
   onOpenBlenderSheet: () => void;
   onDrinkJuice: (drinkInstanceId: string, reward: JuiceDrawReward) => void;
 }
@@ -26,10 +31,13 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
   player,
   isHumanMainTurn,
   isShaken = false,
+  humanReaction = null,
+  onSendReaction,
   onOpenBlenderSheet,
   onDrinkJuice,
 }) => {
   const [juiceModalId, setJuiceModalId] = useState<string | null>(null);
+  const [isReactionPickerOpen, setIsReactionPickerOpen] = useState(false);
   const points = getPlayerPoints(player);
   const blindCount = getBlindCardCount(player);
   const job = player.blender.inProgress;
@@ -47,7 +55,7 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
       {/* Widget compacto flotante en esquina inferior izquierda */}
       <section
         aria-label="Tu estado, frutas y licuadora"
-        className={`pointer-events-auto w-[218px] max-w-[64vw] rounded-2xl border bg-black/60 p-2.5 shadow-xl backdrop-blur-sm transition sm:w-[260px] ${
+        className={`pointer-events-auto relative w-[218px] max-w-[64vw] rounded-2xl border bg-black/60 p-2.5 shadow-xl backdrop-blur-sm transition sm:w-[260px] ${
           isShaken ? 'animate-impact-shake' : ''
         } ${
           isHumanMainTurn
@@ -55,14 +63,83 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
             : 'border-[#9e6730]/45'
         }`}
       >
-        {/* Fila superior: Avatar + Nombre + Puntos + Estados */}
+        {/* Reacción flotante con rebote sobre tu avatar */}
+        <AnimatePresence>
+          {humanReaction && (
+            <motion.div
+              key={humanReaction.id}
+              initial={{ opacity: 0, y: 12, scale: 0.4 }}
+              animate={{ opacity: 1, y: [-2, -22, -16], scale: [0.6, 1.25, 1] }}
+              exit={{ opacity: 0, y: -32, scale: 0.7 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              className="pointer-events-none absolute -top-11 left-2 z-30 flex items-center gap-1 rounded-2xl border-2 border-[#1a110a] bg-[#fff8eb] px-2.5 py-1 shadow-xl"
+            >
+              <span className="text-xl leading-none">{humanReaction.emoji}</span>
+              <span className="text-[10px] font-extrabold text-[#1a110a]">
+                {humanReaction.label}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Menú desplegable de 6 reacciones rápidas caricatura */}
+        <AnimatePresence>
+          {isReactionPickerOpen && onSendReaction && (
+            <motion.div
+              key="reaction-picker"
+              initial={{ opacity: 0, scale: 0.85, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.85, y: 6 }}
+              transition={{ duration: 0.16 }}
+              className="absolute -top-14 left-0 z-30 flex items-center gap-1 rounded-2xl border-2 border-[#1a110a] bg-[#fff8eb] p-1.5 shadow-2xl"
+              role="menu"
+              aria-label="Reacciones rápidas"
+            >
+              {PLAYER_REACTIONS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={item.label}
+                  aria-label={item.label}
+                  onClick={() => {
+                    onSendReaction(item.id);
+                    setIsReactionPickerOpen(false);
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl text-lg transition hover:scale-115 hover:bg-amber-200/80 active:scale-95"
+                >
+                  {item.emoji}
+                </button>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Fila superior: Avatar + Botón carita + Nombre + Puntos + Estados */}
         <div className="flex items-center gap-2">
-          <BatAvatar
-            expression={batExpression}
-            size="sm"
-            dangerPulse={isDanger}
-            alt={player.name}
-          />
+          <div className="relative shrink-0">
+            <BatAvatar
+              expression={batExpression}
+              size="sm"
+              dangerPulse={isDanger}
+              alt={player.name}
+            />
+            {onSendReaction && (
+              <button
+                id="btn-toggle-reactions"
+                type="button"
+                onClick={() => setIsReactionPickerOpen((prev) => !prev)}
+                aria-label="Enviar reacción rápida"
+                title="Reacciones rápidas"
+                className={`absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-[#1a110a] shadow transition hover:scale-110 ${
+                  isReactionPickerOpen
+                    ? 'bg-amber-400 text-[#1a110a]'
+                    : 'bg-[#fff8eb] text-[#1a110a]'
+                }`}
+              >
+                <Smile className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-1">
               <h2 className="truncate font-display text-xs font-bold text-[#f7dcb4] sm:text-sm">

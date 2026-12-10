@@ -18,6 +18,7 @@ import { RivalStrip } from './components/RivalStrip.tsx';
 import { RulesModal } from './components/RulesModal.tsx';
 import { StartScreen } from './components/StartScreen.tsx';
 import { TableScene3D } from './components/TableScene3D.tsx';
+import { useBotChatter } from './hooks/useBotChatter.ts';
 import { useGameController } from './hooks/useGameController.ts';
 import { isSoundMuted, toggleSoundMuted } from './utils/soundFX.ts';
 
@@ -39,6 +40,8 @@ export const App: React.FC = () => {
     expectedActorId,
     isHumanMainTurn,
   } = useGameController();
+
+  const { botBubbles, humanReaction, triggerPlayerReaction } = useBotChatter(gameState);
 
   const [isBlenderOpen, setIsBlenderOpen] = useState(false);
   const [isLogOpenMobile, setIsLogOpenMobile] = useState(false);
@@ -233,6 +236,7 @@ export const App: React.FC = () => {
                   activePlayerId={activePlayer!.id}
                   expectedActorId={expectedActorId}
                   shakenPlayerId={shakenPlayerId}
+                  botBubbles={botBubbles}
                 />
               </div>
 
@@ -248,6 +252,8 @@ export const App: React.FC = () => {
                     player={humanPlayer!}
                     isHumanMainTurn={isHumanMainTurn}
                     isShaken={shakenPlayerId === humanPlayer!.id}
+                    humanReaction={humanReaction}
+                    onSendReaction={triggerPlayerReaction}
                     onOpenBlenderSheet={() => setIsBlenderOpen(true)}
                     onDrinkJuice={(drinkInstanceId, reward) =>
                       dispatchCommand({
