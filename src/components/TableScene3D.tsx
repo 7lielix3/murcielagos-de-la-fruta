@@ -11,7 +11,70 @@ import type {
   PlayerState,
 } from '../engine/types.ts';
 
-const INK = '#160d07';
+const INK = '#1a110a';
+
+type WeatherMode = 'sunny' | 'storm' | 'heatwave';
+
+const WEATHER_PRESETS: Record<
+  WeatherMode,
+  {
+    skyTop: THREE.Color;
+    skyBottom: THREE.Color;
+    fog: THREE.Color;
+    cloud: THREE.Color;
+    hemiSky: THREE.Color;
+    hemiGround: THREE.Color;
+    hemiIntensity: number;
+    sunColor: THREE.Color;
+    sunIntensity: number;
+    ambientIntensity: number;
+    fogNear: number;
+    fogFar: number;
+  }
+> = {
+  sunny: {
+    skyTop: new THREE.Color('#2596f3'),
+    skyBottom: new THREE.Color('#c8ecff'),
+    fog: new THREE.Color('#bae6fd'),
+    cloud: new THREE.Color('#ffffff'),
+    hemiSky: new THREE.Color('#9bd8ff'),
+    hemiGround: new THREE.Color('#4ade80'),
+    hemiIntensity: 1.0,
+    sunColor: new THREE.Color('#fff4cc'),
+    sunIntensity: 1.6,
+    ambientIntensity: 0.55,
+    fogNear: 18,
+    fogFar: 44,
+  },
+  storm: {
+    skyTop: new THREE.Color('#233044'),
+    skyBottom: new THREE.Color('#516075'),
+    fog: new THREE.Color('#3e4c61'),
+    cloud: new THREE.Color('#4b5563'),
+    hemiSky: new THREE.Color('#7c90a8'),
+    hemiGround: new THREE.Color('#1f2f24'),
+    hemiIntensity: 0.52,
+    sunColor: new THREE.Color('#94a3b8'),
+    sunIntensity: 0.45,
+    ambientIntensity: 0.34,
+    fogNear: 12,
+    fogFar: 32,
+  },
+  heatwave: {
+    skyTop: new THREE.Color('#ea580c'),
+    skyBottom: new THREE.Color('#fde047'),
+    fog: new THREE.Color('#fdba74'),
+    cloud: new THREE.Color('#fed7aa'),
+    hemiSky: new THREE.Color('#fb923c'),
+    hemiGround: new THREE.Color('#eab308'),
+    hemiIntensity: 1.15,
+    sunColor: new THREE.Color('#ffedd5'),
+    sunIntensity: 1.95,
+    ambientIntensity: 0.65,
+    fogNear: 13,
+    fogFar: 34,
+  },
+};
 
 const DRINK_COLORS: Record<DrinkType, { main: string; glow: string }> = {
   agua_fruta: { main: '#38bdf8', glow: '#7dd3fc' },
@@ -109,31 +172,452 @@ const FixedTiltedCamera: React.FC = () => {
   return null;
 };
 
+/**
+ * Cielo con degradado suave + luces climáticas que interpolan en tiempo real
+ * entre Soleado, Tormenta Eléctrica y Golpe de Calor.
+ */
+const DynamicSkyAndLights: React.FC<{ weather: WeatherMode }> = ({ weather }) => {
+  const { scene } = useThree();
+  const hemiRef = useRef<THREE.HemisphereLight>(null);
+  const sunLightRef = useRef<THREE.DirectionalLight>(null);
+  const ambientRef = useRef<THREE.AmbientLight>(null);
+  const lightningLightRef = useRef<THREE.PointLight>(null);
+  const lightningTimerRef = useRef(0);
+
+  const skyMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uTopColor: { value: WEATHER_PRESETS.sunny.skyTop.clone() },
+          uBottomColor: { value: WEATHER_PRESETS.sunny.skyBottom.clone() },
+        },
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTopColor;
+          uniform vec3 uBottomColor;
+          varying vec3 vWorldPos;
+          void main() {
+            float h = clamp((vWorldPos.y + 4.0) / 26.0, 0.0, 1.0);
+            vec3 col = mix(uBottomColor, uTopColor, smoothstep(0.0, 1.0, h));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      }),
+    [],
+  );
+
+  useFrame(({ clock }, delta) => {
+    const preset = WEATHER_PRESETS[weather];
+    const step = Math.min(1, delta * 2.2);
+
+    skyMaterial.uniforms.uTopColor.value.lerp(preset.skyTop, step);
+    skyMaterial.uniforms.uBottomColor.value.lerp(preset.skyBottom, step);
+
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.color.lerp(preset.fog, step);
+      scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, preset.fogNear, step);
+      scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, preset.fogFar, step);
+    }
+
+    if (hemiRef.current) {
+      hemiRef.current.color.lerp(preset.hemiSky, step);
+      hemiRef.current.groundColor.lerp(preset.hemiGround, step);
+      hemiRef.current.intensity = THREE.MathUtils.lerp(
+        hemiRef.current.intensity,
+        preset.hemiIntensity,
+        step,
+      );
+    }
+
+    if (sunLightRef.current) {
+      sunLightRef.current.color.lerp(preset.sunColor, step);
+      sunLightRef.current.intensity = THREE.MathUtils.lerp(
+        sunLightRef.current.intensity,
+        preset.sunIntensity,
+        step,
+      );
+    }
+
+    if (ambientRef.current) {
+      ambientRef.current.intensity = THREE.MathUtils.lerp(
+        ambientRef.current.intensity,
+        preset.ambientIntensity,
+        step,
+      );
+    }
+
+    // Relámpagos breves durante Tormenta Eléctrica
+    if (lightningLightRef.current) {
+      if (weather === 'storm') {
+        lightningTimerRef.current -= delta;
+        if (lightningTimerRef.current <= 0) {
+          lightningTimerRef.current = 1.8 + Math.random() * 2.6;
+          lightningLightRef.current.intensity = 45;
+          lightningLightRef.current.position.set(
+            (Math.random() - 0.5) * 10,
+            8.5,
+            -3 + (Math.random() - 0.5) * 4,
+          );
+        } else {
+          lightningLightRef.current.intensity = Math.max(
+            0,
+            lightningLightRef.current.intensity - delta * 140,
+          );
+        }
+      } else {
+        lightningLightRef.current.intensity = 0;
+      }
+    }
+
+    // Evitar variable sin uso
+    void clock;
+  });
+
+  return (
+    <>
+      <fog attach="fog" args={['#bae6fd', 18, 44]} />
+
+      {/* Domo de cielo con degradado */}
+      <mesh material={skyMaterial}>
+        <sphereGeometry args={[38, 16, 12]} />
+      </mesh>
+
+      {/* Luces alegres y cálidas */}
+      <ambientLight ref={ambientRef} intensity={0.55} color="#fff7e6" />
+      <hemisphereLight
+        ref={hemiRef}
+        args={['#9bd8ff', '#4ade80', 1.0]}
+      />
+      <directionalLight
+        ref={sunLightRef}
+        position={[7, 12, 6]}
+        intensity={1.6}
+        color="#fff4cc"
+        castShadow
+        shadow-mapSize={[512, 512]}
+        shadow-camera-near={1}
+        shadow-camera-far={30}
+        shadow-camera-left={-9}
+        shadow-camera-right={9}
+        shadow-camera-top={9}
+        shadow-camera-bottom={-9}
+        shadow-bias={-0.001}
+      />
+      {/* Luz cálida suave sobre el centro de la mesa */}
+      <pointLight position={[0, 4.2, 0.8]} intensity={10} distance={14} decay={2} color="#ffe4a8" />
+
+      {/* Relámpago dinámico para Tormenta Eléctrica */}
+      <pointLight
+        ref={lightningLightRef}
+        position={[0, 8.5, -3]}
+        intensity={0}
+        distance={30}
+        color="#e0f2fe"
+      />
+    </>
+  );
+};
+
+/** Sol estilizado caricatura que crece y pulsa en Golpe de Calor */
+const StylizedSun3D: React.FC<{ weather: WeatherMode }> = ({ weather }) => {
+  const groupRef = useRef<THREE.Group>(null);
+  const haloRef = useRef<THREE.Mesh>(null);
+  const coreMatRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime();
+    const step = Math.min(1, delta * 2.5);
+    const targetScale =
+      weather === 'heatwave'
+        ? 1.8 + Math.sin(t * 4.5) * 0.16
+        : weather === 'storm'
+          ? 0.22
+          : 1.0 + Math.sin(t * 1.6) * 0.04;
+
+    if (groupRef.current) {
+      const nextS = THREE.MathUtils.lerp(groupRef.current.scale.x, targetScale, step);
+      groupRef.current.scale.setScalar(nextS);
+      groupRef.current.rotation.z = t * 0.25;
+    }
+    if (haloRef.current) {
+      const mat = haloRef.current.material as THREE.MeshBasicMaterial;
+      const targetOp = weather === 'heatwave' ? 0.42 : weather === 'storm' ? 0.0 : 0.24;
+      mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOp, step);
+    }
+    if (coreMatRef.current) {
+      const targetColor =
+        weather === 'heatwave'
+          ? new THREE.Color('#ff7a18')
+          : new THREE.Color('#fde047');
+      coreMatRef.current.color.lerp(targetColor, step);
+      coreMatRef.current.emissive.lerp(targetColor, step);
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={[7.4, 8.8, -16]}>
+      <mesh>
+        <icosahedronGeometry args={[1.45, 0]} />
+        <meshStandardMaterial
+          ref={coreMatRef}
+          color="#fde047"
+          emissive="#facc15"
+          emissiveIntensity={1.5}
+          flatShading
+        />
+      </mesh>
+      <mesh ref={haloRef}>
+        <sphereGeometry args={[2.15, 12, 10]} />
+        <meshBasicMaterial color="#fef08a" transparent opacity={0.24} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+};
+
+/** Nubes low-poly caricatura flotando lentamente por el cielo */
+const CartoonClouds3D: React.FC<{ weather: WeatherMode }> = ({ weather }) => {
+  const cloudsRef = useRef<THREE.Group>(null);
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  const cloudConfigs = useMemo(
+    () => [
+      { x: -11, y: 8.6, z: -15, speed: 0.32, scale: 1.15 },
+      { x: -4.2, y: 9.8, z: -18, speed: 0.24, scale: 1.35 },
+      { x: 3.5, y: 8.2, z: -14, speed: 0.28, scale: 0.95 },
+      { x: 10.5, y: 9.6, z: -17, speed: 0.22, scale: 1.25 },
+      { x: -8.0, y: 7.4, z: -12, speed: 0.36, scale: 0.85 },
+    ],
+    [],
+  );
+
+  useFrame((_state, delta) => {
+    const preset = WEATHER_PRESETS[weather];
+    if (matRef.current) {
+      matRef.current.color.lerp(preset.cloud, Math.min(1, delta * 2.2));
+    }
+    if (cloudsRef.current) {
+      const speedMult = weather === 'storm' ? 2.1 : 1.0;
+      cloudsRef.current.children.forEach((child, idx) => {
+        const cfg = cloudConfigs[idx];
+        child.position.x += cfg.speed * speedMult * delta;
+        if (child.position.x > 16) {
+          child.position.x = -16;
+        }
+      });
+    }
+  });
+
+  return (
+    <group ref={cloudsRef}>
+      {cloudConfigs.map((cfg, i) => (
+        <group key={i} position={[cfg.x, cfg.y, cfg.z]} scale={cfg.scale}>
+          <mesh position={[0, 0.25, 0]}>
+            <dodecahedronGeometry args={[0.95, 0]} />
+            <meshStandardMaterial
+              ref={i === 0 ? matRef : undefined}
+              color={weather === 'storm' ? '#4b5563' : weather === 'heatwave' ? '#fed7aa' : '#ffffff'}
+              roughness={0.95}
+              flatShading
+            />
+          </mesh>
+          <mesh position={[-0.85, -0.05, 0.1]}>
+            <dodecahedronGeometry args={[0.72, 0]} />
+            <meshStandardMaterial
+              color={weather === 'storm' ? '#4b5563' : weather === 'heatwave' ? '#fed7aa' : '#ffffff'}
+              roughness={0.95}
+              flatShading
+            />
+          </mesh>
+          <mesh position={[0.88, -0.02, 0.05]}>
+            <dodecahedronGeometry args={[0.76, 0]} />
+            <meshStandardMaterial
+              color={weather === 'storm' ? '#4b5563' : weather === 'heatwave' ? '#fed7aa' : '#ffffff'}
+              roughness={0.95}
+              flatShading
+            />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+};
+
+/** Gotas de lluvia 3D para Tormenta Eléctrica */
+const StormRain3D: React.FC<{ active: boolean }> = ({ active }) => {
+  const rainRef = useRef<THREE.Group>(null);
+  const drops = useMemo(
+    () =>
+      Array.from({ length: 60 }).map(() => ({
+        x: (Math.random() - 0.5) * 16,
+        y: Math.random() * 11,
+        z: -7 + Math.random() * 13,
+        speed: 13 + Math.random() * 6,
+      })),
+    [],
+  );
+
+  useFrame((_state, delta) => {
+    if (!active || !rainRef.current) return;
+    rainRef.current.children.forEach((child, i) => {
+      const d = drops[i];
+      child.position.y -= d.speed * delta;
+      child.position.x -= 1.4 * delta;
+      if (child.position.y < -1) {
+        child.position.y = 10.5;
+        child.position.x = d.x;
+      }
+    });
+  });
+
+  if (!active) return null;
+
+  return (
+    <group ref={rainRef}>
+      {drops.map((d, i) => (
+        <mesh key={i} position={[d.x, d.y, d.z]} rotation={[0, 0, 0.12]}>
+          <cylinderGeometry args={[0.014, 0.014, 0.52, 4]} />
+          <meshBasicMaterial color="#bae6fd" transparent opacity={0.68} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+/** Bruma cálida ondulante para Golpe de Calor */
+const HeatHaze3D: React.FC<{ active: boolean }> = ({ active }) => {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!active || !groupRef.current) return;
+    const t = clock.getElapsedTime();
+    groupRef.current.children.forEach((child, idx) => {
+      child.position.y = 0.7 + Math.sin(t * 2.2 + idx * 1.5) * 0.25;
+      child.position.x = Math.cos(t * 1.4 + idx) * 0.4;
+    });
+  });
+
+  if (!active) return null;
+
+  return (
+    <group ref={groupRef}>
+      {[
+        [-2.2, 0.8, -2.2],
+        [2.2, 0.9, -1.8],
+        [0, 1.1, -3.5],
+      ].map(([x, y, z], i) => (
+        <mesh key={i} position={[x, y, z]} rotation={[0, 0, 0]}>
+          <planeGeometry args={[7.5, 2.8]} />
+          <meshBasicMaterial
+            color="#fdba74"
+            transparent
+            opacity={0.14}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+/** Colinas verdes suaves y pasto estilizado rodeando la mesa y el Árbol Mágico */
+const MeadowHills3D: React.FC = () => {
+  const grassTufts = useMemo(
+    () => [
+      [-4.8, -1.18, -3.5],
+      [-3.2, -1.18, -5.2],
+      [3.4, -1.18, -4.8],
+      [5.1, -1.18, -3.1],
+      [-6.2, -1.18, -1.2],
+      [6.4, -1.18, -1.0],
+      [-2.1, -1.18, -6.8],
+      [2.5, -1.18, -6.5],
+    ],
+    [],
+  );
+
+  return (
+    <group>
+      {/* Pradera verde base */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.32, -2]} receiveShadow>
+        <circleGeometry args={[28, 24]} />
+        <meshStandardMaterial color="#46b956" roughness={0.95} />
+      </mesh>
+
+      {/* Colinas verdes suaves al fondo y a los lados */}
+      <mesh position={[-9.5, -1.6, -10.5]} scale={[1.6, 0.72, 1.1]} receiveShadow>
+        <dodecahedronGeometry args={[5.2, 1]} />
+        <meshStandardMaterial color="#34a853" roughness={0.92} flatShading />
+      </mesh>
+      <mesh position={[9.8, -1.5, -10.8]} scale={[1.7, 0.76, 1.1]} receiveShadow>
+        <dodecahedronGeometry args={[5.4, 1]} />
+        <meshStandardMaterial color="#2e994b" roughness={0.92} flatShading />
+      </mesh>
+      <mesh position={[0, -2.1, -13.5]} scale={[2.2, 0.85, 1.15]} receiveShadow>
+        <dodecahedronGeometry args={[6.2, 1]} />
+        <meshStandardMaterial color="#58c765" roughness={0.92} flatShading />
+      </mesh>
+      <mesh position={[-12.5, -1.8, -3.5]} scale={[1.2, 0.55, 1.3]} receiveShadow>
+        <dodecahedronGeometry args={[4.4, 1]} />
+        <meshStandardMaterial color="#4ade80" roughness={0.92} flatShading />
+      </mesh>
+      <mesh position={[12.5, -1.8, -3.5]} scale={[1.2, 0.55, 1.3]} receiveShadow>
+        <dodecahedronGeometry args={[4.4, 1]} />
+        <meshStandardMaterial color="#4ade80" roughness={0.92} flatShading />
+      </mesh>
+
+      {/* Matas de pasto estilizado alrededor del Árbol Mágico */}
+      {grassTufts.map(([x, y, z], idx) => (
+        <group key={idx} position={[x, y, z]}>
+          <mesh position={[-0.12, 0.2, 0]} rotation={[0, 0, 0.25]}>
+            <coneGeometry args={[0.14, 0.52, 4]} />
+            <meshStandardMaterial color="#22c55e" flatShading />
+          </mesh>
+          <mesh position={[0.12, 0.24, 0.06]} rotation={[0, 0.5, -0.22]}>
+            <coneGeometry args={[0.13, 0.6, 4]} />
+            <meshStandardMaterial color="#16a34a" flatShading />
+          </mesh>
+          {idx % 2 === 0 && (
+            <mesh position={[0, 0.14, 0.18]}>
+              <octahedronGeometry args={[0.1, 0]} />
+              <meshStandardMaterial color={idx % 4 === 0 ? '#fde047' : '#f472b6'} flatShading />
+            </mesh>
+          )}
+        </group>
+      ))}
+    </group>
+  );
+};
+
 /** Mesa de madera cálida low-poly iluminada desde el centro */
 const WarmWoodTable: React.FC = () => {
   return (
     <group position={[0, -0.35, 0.3]}>
-      <mesh position={[0, 0, 0]}>
+      <mesh position={[0, 0, 0]} receiveShadow>
         <cylinderGeometry args={[5.5, 5.25, 0.45, 10]} />
-        <meshStandardMaterial color="#6e4222" roughness={0.82} flatShading />
+        <meshStandardMaterial color="#8d5529" roughness={0.78} flatShading />
         <Edges threshold={15} color={INK} />
       </mesh>
 
-      <mesh position={[0, -0.08, 0]}>
+      <mesh position={[0, -0.08, 0]} receiveShadow>
         <cylinderGeometry args={[5.78, 5.55, 0.32, 10]} />
-        <meshStandardMaterial color="#442713" roughness={0.9} flatShading />
+        <meshStandardMaterial color="#593317" roughness={0.86} flatShading />
         <Edges threshold={15} color={INK} />
       </mesh>
 
-      <mesh position={[0, 0.235, -0.1]}>
+      <mesh position={[0, 0.235, -0.1]} receiveShadow>
         <cylinderGeometry args={[2.15, 2.25, 0.04, 12]} />
-        <meshStandardMaterial color="#27472d" roughness={0.92} flatShading />
-        <Edges threshold={15} color="#172c1b" />
-      </mesh>
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.35, -1.5]}>
-        <circleGeometry args={[18, 16]} />
-        <meshStandardMaterial color="#16291c" roughness={1} />
+        <meshStandardMaterial color="#34683d" roughness={0.88} flatShading />
+        <Edges threshold={15} color="#1d3c23" />
       </mesh>
     </group>
   );
@@ -171,12 +655,10 @@ const FallingFruitMesh: React.FC<FallingFruitMeshProps> = ({ item, onDone }) => 
     }
 
     const p = Math.min(1, elapsed / duration);
-    // Desplazamiento horizontal suave desde el árbol hacia la mesa
     const horiz = Math.min(1, p * 1.45);
     const x = THREE.MathUtils.lerp(item.startX, item.targetX, horiz);
     const z = THREE.MathUtils.lerp(item.startZ, item.targetZ, horiz);
 
-    // Caída parabólica + 2 rebotes breves en la superficie (y = 0.16)
     let y = 0.16;
     if (p < 0.48) {
       const f = p / 0.48;
@@ -275,7 +757,6 @@ const MagicTree3D: React.FC<MagicTree3DProps> = ({
 
   return (
     <group position={[0, -1.1, -5.8]}>
-      {/* Luz de destello verde/dorado para Abono y Fertilizante */}
       <pointLight
         ref={flashLightRef}
         position={[0, 4.3, 1.4]}
@@ -289,49 +770,49 @@ const MagicTree3D: React.FC<MagicTree3DProps> = ({
       </mesh>
 
       {/* Tronco robusto low-poly */}
-      <mesh position={[0, 1.85, 0]}>
+      <mesh position={[0, 1.85, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.72, 1.25, 3.8, 7]} />
-        <meshStandardMaterial color="#4c2d17" roughness={0.92} flatShading />
+        <meshStandardMaterial color="#6d3f1d" roughness={0.88} flatShading />
         <Edges threshold={15} color={INK} />
       </mesh>
 
       {/* Raíces visibles */}
-      <mesh position={[-1.0, 0.3, 0.65]} rotation={[0.3, 0.4, 0.7]}>
+      <mesh position={[-1.0, 0.3, 0.65]} rotation={[0.3, 0.4, 0.7]} castShadow>
         <coneGeometry args={[0.45, 1.5, 5]} />
-        <meshStandardMaterial color="#3d2311" roughness={0.95} flatShading />
+        <meshStandardMaterial color="#583216" roughness={0.9} flatShading />
         <Edges threshold={15} color={INK} />
       </mesh>
-      <mesh position={[1.0, 0.3, 0.6]} rotation={[0.3, -0.4, -0.7]}>
+      <mesh position={[1.0, 0.3, 0.6]} rotation={[0.3, -0.4, -0.7]} castShadow>
         <coneGeometry args={[0.45, 1.5, 5]} />
-        <meshStandardMaterial color="#3d2311" roughness={0.95} flatShading />
+        <meshStandardMaterial color="#583216" roughness={0.9} flatShading />
         <Edges threshold={15} color={INK} />
       </mesh>
 
-      {/* Copa frondosa en bloques low-poly estilizados */}
+      {/* Copa frondosa alegre y vibrante */}
       <group ref={canopyRef} position={[0, 4.2, 0]}>
-        <mesh position={[0, 0.45, 0]}>
+        <mesh position={[0, 0.45, 0]} castShadow>
           <dodecahedronGeometry args={[2.35, 0]} />
-          <meshStandardMaterial color="#23542d" roughness={0.85} flatShading />
+          <meshStandardMaterial color="#2fa84f" roughness={0.82} flatShading />
           <Edges threshold={15} color={INK} />
         </mesh>
-        <mesh position={[-1.95, -0.25, 0.55]}>
+        <mesh position={[-1.95, -0.25, 0.55]} castShadow>
           <dodecahedronGeometry args={[1.65, 0]} />
-          <meshStandardMaterial color="#2d6a37" roughness={0.85} flatShading />
+          <meshStandardMaterial color="#3cc45f" roughness={0.82} flatShading />
           <Edges threshold={15} color={INK} />
         </mesh>
-        <mesh position={[1.95, -0.2, 0.5]}>
+        <mesh position={[1.95, -0.2, 0.5]} castShadow>
           <dodecahedronGeometry args={[1.7, 0]} />
-          <meshStandardMaterial color="#1f4926" roughness={0.85} flatShading />
+          <meshStandardMaterial color="#278f42" roughness={0.82} flatShading />
           <Edges threshold={15} color={INK} />
         </mesh>
-        <mesh position={[0, 1.55, -0.2]}>
+        <mesh position={[0, 1.55, -0.2]} castShadow>
           <icosahedronGeometry args={[1.55, 0]} />
-          <meshStandardMaterial color="#357a3f" roughness={0.8} flatShading />
+          <meshStandardMaterial color="#4ade80" roughness={0.78} flatShading />
           <Edges threshold={15} color={INK} />
         </mesh>
       </group>
 
-      {/* Luciérnagas / frutos mágicos dorados */}
+      {/* Frutos dorados brillantes en la copa */}
       <group ref={firefliesRef} position={[0, 3.6, 0.8]}>
         {[
           [-1.8, 0.6, 0.9],
@@ -341,11 +822,11 @@ const MagicTree3D: React.FC<MagicTree3DProps> = ({
           [1.1, -0.1, 1.15],
         ].map(([x, y, z], i) => (
           <mesh key={i} position={[x, y, z]}>
-            <octahedronGeometry args={[0.14, 0]} />
+            <octahedronGeometry args={[0.16, 0]} />
             <meshStandardMaterial
               color="#fde047"
               emissive="#f59e0b"
-              emissiveIntensity={1.6}
+              emissiveIntensity={1.1}
             />
           </mesh>
         ))}
@@ -367,7 +848,7 @@ const ElectricSparks3D: React.FC = () => {
       const radius = 0.42 + (idx % 2) * 0.14;
       child.position.set(
         Math.cos(angle) * radius,
-        0.45 + ((Math.sin(phase * 1.4) + 1) * 0.42),
+        0.45 + (Math.sin(phase * 1.4) + 1) * 0.42,
         Math.sin(angle) * radius,
       );
       child.rotation.set(phase, phase * 1.3, 0);
@@ -407,7 +888,7 @@ const PesticideDome3D: React.FC = () => {
           emissive="#16a34a"
           emissiveIntensity={0.45}
           transparent
-          opacity={0.26}
+          opacity={0.28}
           side={THREE.DoubleSide}
           roughness={0.2}
         />
@@ -466,10 +947,8 @@ const Blender3D: React.FC<Blender3DProps> = ({
       }
     }
 
-    if (pitcherRef.current) {
-      if (isBlending && !isElectrified) {
-        pitcherRef.current.rotation.y += delta * 2.6;
-      }
+    if (pitcherRef.current && isBlending && !isElectrified) {
+      pitcherRef.current.rotation.y += delta * 2.6;
     }
   });
 
@@ -481,37 +960,34 @@ const Blender3D: React.FC<Blender3DProps> = ({
         </group>
       ) : (
         <>
-          {/* Base de la licuadora */}
-          <mesh position={[0, 0.22, 0]}>
+          <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
             <cylinderGeometry args={[0.34, 0.42, 0.44, 7]} />
             <meshStandardMaterial
-              color={isActiveTurn ? '#b45309' : '#7c4a26'}
-              roughness={0.65}
+              color={isActiveTurn ? '#d97706' : '#9a5b2c'}
+              roughness={0.58}
               flatShading
             />
             <Edges threshold={15} color={INK} />
           </mesh>
 
-          {/* Botón frontal */}
           <mesh position={[0, 0.22, 0.37]}>
             <boxGeometry args={[0.14, 0.12, 0.06]} />
             <meshStandardMaterial
               color={isElectrified ? '#38bdf8' : isBlending ? '#22c55e' : '#fbbf24'}
               emissive={isElectrified ? '#0284c7' : isBlending ? '#16a34a' : '#000000'}
-              emissiveIntensity={0.9}
+              emissiveIntensity={0.85}
             />
             <Edges threshold={15} color={INK} />
           </mesh>
 
-          {/* Vaso giratorio con líquido del color de la bebida */}
           <group ref={pitcherRef}>
-            <mesh position={[0, 0.78, 0]}>
+            <mesh position={[0, 0.78, 0]} castShadow>
               <cylinderGeometry args={[0.38, 0.28, 0.72, 7]} />
               <meshStandardMaterial
-                color="#d1fae5"
+                color="#e0f2fe"
                 transparent
-                opacity={0.44}
-                roughness={0.2}
+                opacity={0.48}
+                roughness={0.18}
                 flatShading
               />
               <Edges threshold={15} color={INK} />
@@ -523,31 +999,27 @@ const Blender3D: React.FC<Blender3DProps> = ({
                 <meshStandardMaterial
                   color={isElectrified ? '#38bdf8' : drinkPalette.main}
                   emissive={isElectrified ? '#0ea5e9' : drinkPalette.glow}
-                  emissiveIntensity={isElectrified ? 0.55 : 0.95}
+                  emissiveIntensity={isElectrified ? 0.5 : 0.8}
                   flatShading
                 />
               </mesh>
             )}
 
-            {/* Tapa superior */}
-            <mesh position={[0, 1.18, 0]}>
+            <mesh position={[0, 1.18, 0]} castShadow>
               <cylinderGeometry args={[0.35, 0.4, 0.12, 7]} />
-              <meshStandardMaterial color="#3b2313" roughness={0.7} flatShading />
+              <meshStandardMaterial color="#4a2b16" roughness={0.68} flatShading />
               <Edges threshold={15} color={INK} />
             </mesh>
           </group>
         </>
       )}
 
-      {/* Anillo de progreso + esferas de turnos restantes */}
       {isBlending && drinkPalette && (
         <group position={[0, 0.06, 0]}>
-          {/* Fondo del anillo */}
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.48, 0.58, 24]} />
-            <meshBasicMaterial color="#1f2937" side={THREE.DoubleSide} transparent opacity={0.65} />
+            <meshBasicMaterial color="#1f2937" side={THREE.DoubleSide} transparent opacity={0.55} />
           </mesh>
-          {/* Arco de progreso */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
             <ringGeometry args={[0.48, 0.58, 24, 1, 0, Math.PI * 2 * completedRatio]} />
             <meshBasicMaterial
@@ -555,7 +1027,6 @@ const Blender3D: React.FC<Blender3DProps> = ({
               side={THREE.DoubleSide}
             />
           </mesh>
-          {/* Orbes flotantes indicando turnos restantes */}
           {Array.from({ length: Math.max(1, turnsRemaining) }).map((_, idx) => {
             const angle = (idx / Math.max(1, turnsRemaining)) * Math.PI * 2;
             const radius = turnsRemaining > 1 ? 0.22 : 0;
@@ -568,7 +1039,7 @@ const Blender3D: React.FC<Blender3DProps> = ({
                 <meshStandardMaterial
                   color={isElectrified ? '#38bdf8' : drinkPalette.glow}
                   emissive={isElectrified ? '#0ea5e9' : drinkPalette.main}
-                  emissiveIntensity={1.2}
+                  emissiveIntensity={1.1}
                 />
               </mesh>
             );
@@ -576,17 +1047,13 @@ const Blender3D: React.FC<Blender3DProps> = ({
         </group>
       )}
 
-      {/* Chispas azul eléctrico (Desconexión / Tormenta Eléctrica) */}
       {isElectrified && <ElectricSparks3D />}
-
-      {/* Domo verde translúcido (Pesticida) */}
       {hasPesticide && <PesticideDome3D />}
 
-      {/* Aro rojo pulsante de alerta ("¡A 1 TURNO DE GANAR!") */}
       {isDangerClose && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
           <ringGeometry args={[0.62, 0.76, 20]} />
-          <meshBasicMaterial color="#f43f5e" side={THREE.DoubleSide} transparent opacity={0.9} />
+          <meshBasicMaterial color="#f43f5e" side={THREE.DoubleSide} transparent opacity={0.92} />
         </mesh>
       )}
     </group>
@@ -615,18 +1082,18 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
   });
 
   const scale = isMega ? 1.48 : 1;
-  const emissiveIntensity = isMega ? 0.55 : 0.06;
+  const emissiveIntensity = isMega ? 0.5 : 0.05;
 
   const renderProceduralFruit = () => {
     switch (baseFruit) {
       case 'ciruela':
         return (
           <group>
-            <mesh scale={[0.92, 1.12, 0.92]}>
+            <mesh scale={[0.92, 1.12, 0.92]} castShadow>
               <dodecahedronGeometry args={[0.24, 0]} />
               <meshStandardMaterial
-                color="#7e22ce"
-                emissive={isMega ? '#a855f7' : '#3b0764'}
+                color="#9333ea"
+                emissive={isMega ? '#c084fc' : '#3b0764'}
                 emissiveIntensity={emissiveIntensity}
                 flatShading
               />
@@ -642,7 +1109,7 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
       case 'durazno':
         return (
           <group>
-            <mesh>
+            <mesh castShadow>
               <icosahedronGeometry args={[0.25, 0]} />
               <meshStandardMaterial
                 color="#fb923c"
@@ -663,10 +1130,10 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
       case 'manzana':
         return (
           <group>
-            <mesh scale={[1.05, 0.92, 1.05]}>
+            <mesh scale={[1.05, 0.92, 1.05]} castShadow>
               <dodecahedronGeometry args={[0.24, 0]} />
               <meshStandardMaterial
-                color="#dc2626"
+                color="#ef4444"
                 emissive={isMega ? '#f87171' : '#7f1d1d'}
                 emissiveIntensity={emissiveIntensity}
                 flatShading
@@ -687,10 +1154,10 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
       case 'kiwi':
         return (
           <group>
-            <mesh scale={[1.18, 0.85, 0.88]}>
+            <mesh scale={[1.18, 0.85, 0.88]} castShadow>
               <dodecahedronGeometry args={[0.23, 0]} />
               <meshStandardMaterial
-                color="#855b2f"
+                color="#96693a"
                 emissive={isMega ? '#a3e635' : '#3f2e17'}
                 emissiveIntensity={emissiveIntensity}
                 flatShading
@@ -715,11 +1182,11 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
               [0.06, -0.05, 0.04],
               [0, -0.14, 0],
             ].map(([x, y, z], idx) => (
-              <mesh key={idx} position={[x, y, z]}>
+              <mesh key={idx} position={[x, y, z]} castShadow>
                 <icosahedronGeometry args={[0.1, 0]} />
                 <meshStandardMaterial
-                  color="#9333ea"
-                  emissive={isMega ? '#c084fc' : '#3b0764'}
+                  color="#a855f7"
+                  emissive={isMega ? '#d8b4fe' : '#3b0764'}
                   emissiveIntensity={emissiveIntensity}
                   flatShading
                 />
@@ -732,10 +1199,10 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
       case 'mango':
         return (
           <group>
-            <mesh scale={[0.85, 1.32, 0.85]} rotation={[0, 0, 0.25]}>
+            <mesh scale={[0.85, 1.32, 0.85]} rotation={[0, 0, 0.25]} castShadow>
               <dodecahedronGeometry args={[0.22, 0]} />
               <meshStandardMaterial
-                color="#f59e0b"
+                color="#fbbf24"
                 emissive={isMega ? '#fde047' : '#78350f'}
                 emissiveIntensity={emissiveIntensity}
                 flatShading
@@ -752,11 +1219,11 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
       case 'fresa':
         return (
           <group>
-            <mesh rotation={[Math.PI, 0, 0]} position={[0, 0.04, 0]}>
+            <mesh rotation={[Math.PI, 0, 0]} position={[0, 0.04, 0]} castShadow>
               <coneGeometry args={[0.22, 0.38, 6]} />
               <meshStandardMaterial
-                color="#ef4444"
-                emissive={isMega ? '#fca5a5' : '#7f1d1d'}
+                color="#f43f5e"
+                emissive={isMega ? '#fda4af' : '#7f1d1d'}
                 emissiveIntensity={emissiveIntensity}
                 flatShading
               />
@@ -774,7 +1241,7 @@ const Fruit3D: React.FC<Fruit3DProps> = ({ fruitType, position }) => {
       default:
         return (
           <group>
-            <mesh>
+            <mesh castShadow>
               <icosahedronGeometry args={[0.25, 0]} />
               <meshStandardMaterial
                 color="#f97316"
@@ -850,9 +1317,10 @@ function getPlayerAreaLayout(
 
 interface TableSceneContentProps {
   state: GameState;
+  weather: WeatherMode;
 }
 
-const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
+const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather }) => {
   const bots = state.players.filter((p) => p.isBot);
   const activePlayerId = state.players[state.currentPlayerIndex]?.id;
 
@@ -886,7 +1354,6 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
     setFallingFruits((prev) => [...prev.slice(-10), ...spawned]);
   };
 
-  // Reaccionar al inicio de nueva ronda
   useEffect(() => {
     if (state.roundNumber !== prevRoundRef.current) {
       prevRoundRef.current = state.roundNumber;
@@ -895,7 +1362,6 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
     }
   }, [state.roundNumber]);
 
-  // Reaccionar a nuevos eventos del motor en state.log (robo de fruta, Abono, Fertilizante)
   useEffect(() => {
     if (state.log.length === 0) return;
     const lastId = lastProcessedLogIdRef.current;
@@ -910,17 +1376,13 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
 
     for (const entry of newEntries) {
       const msg = entry.message.toLowerCase();
-      const isFertilizerOrCompost =
-        msg.includes('abono') || msg.includes('fertilizante');
+      const isFertilizerOrCompost = msg.includes('abono') || msg.includes('fertilizante');
 
       if (isFertilizerOrCompost) {
         const bonusMatch = entry.message.match(/\+(\d+)/);
         const parsed = bonusMatch ? Number.parseInt(bonusMatch[1], 10) : 2;
         bonusCount = Math.max(bonusCount, Number.isFinite(parsed) && parsed > 0 ? parsed : 2);
-      } else if (
-        entry.category === 'draw' ||
-        (msg.includes('roba') && msg.includes('fruta'))
-      ) {
+      } else if (entry.category === 'draw' || (msg.includes('roba') && msg.includes('fruta'))) {
         shouldShake = true;
       }
     }
@@ -940,38 +1402,21 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
 
   return (
     <>
-      <color attach="background" args={['#131e15']} />
-      <fog attach="fog" args={['#131e15', 11, 24]} />
-
       <FixedTiltedCamera />
+      <DynamicSkyAndLights weather={weather} />
+      <StylizedSun3D weather={weather} />
+      <CartoonClouds3D weather={weather} />
+      <StormRain3D active={weather === 'storm'} />
+      <HeatHaze3D active={weather === 'heatwave'} />
 
-      {/* Iluminación cálida desde el centro de la mesa + luz lunar del bosque */}
-      <ambientLight intensity={0.62} color="#fff1dc" />
-      <pointLight
-        position={[0, 4.6, 0.6]}
-        intensity={28}
-        distance={16}
-        decay={1.8}
-        color="#ffd28a"
-      />
-      <directionalLight position={[-4, 8, -6]} intensity={0.75} color="#86efac" />
-
+      <MeadowHills3D />
       <WarmWoodTable />
-      <MagicTree3D
-        shakeTrigger={shakeTrigger}
-        bonusFlashTrigger={bonusFlashTrigger}
-      />
+      <MagicTree3D shakeTrigger={shakeTrigger} bonusFlashTrigger={bonusFlashTrigger} />
 
-      {/* Frutas 3D cayendo y rebotando desde la copa del Árbol Mágico */}
       {fallingFruits.map((item) => (
-        <FallingFruitMesh
-          key={item.id}
-          item={item}
-          onDone={handleFallingFruitDone}
-        />
+        <FallingFruitMesh key={item.id} item={item} onDone={handleFallingFruitDone} />
       ))}
 
-      {/* Licuadoras y frutas visibles agrupadas de cada jugador */}
       {state.players.map((player) => {
         const botIdx = bots.findIndex((b) => b.id === player.id);
         const layout = getPlayerAreaLayout(player, botIdx, bots.length);
@@ -1043,22 +1488,79 @@ interface TableScene3DProps {
 }
 
 export const TableScene3D: React.FC<TableScene3DProps> = ({ state }) => {
+  const [timedWeather, setTimedWeather] = useState<WeatherMode | null>(null);
+  const lastWeatherLogIdRef = useRef<string | null>(
+    state.log.length > 0 ? state.log[state.log.length - 1].id : null,
+  );
+
+  // Escuchar cartas de clima en state.log para disparar transiciones suaves
+  useEffect(() => {
+    if (state.log.length === 0) return;
+    const lastId = lastWeatherLogIdRef.current;
+    const lastIdx = lastId ? state.log.findIndex((e) => e.id === lastId) : state.log.length - 1;
+    const newEntries = lastIdx >= 0 ? state.log.slice(lastIdx + 1) : [];
+    lastWeatherLogIdRef.current = state.log[state.log.length - 1].id;
+
+    let detected: WeatherMode | null = null;
+    for (const entry of newEntries) {
+      const msg = entry.message.toLowerCase();
+      if (msg.includes('tormenta eléctrica') || msg.includes('tormenta electrica')) {
+        detected = 'storm';
+      } else if (msg.includes('golpe de calor')) {
+        detected = 'heatwave';
+      }
+    }
+
+    if (detected) {
+      setTimedWeather(detected);
+      const timer = window.setTimeout(() => setTimedWeather(null), 5500);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [state.log]);
+
+  // Combinar estado en vivo (prompts / pausas activas) con el pulso temporal del clima
+  const activeWeather: WeatherMode = useMemo(() => {
+    if (
+      state.pendingPrompt?.kind === 'HEATWAVE_DECISION' ||
+      state.pendingPrompt?.kind === 'REACTION_JUICE_SHIELD'
+    ) {
+      return 'heatwave';
+    }
+    if (state.pendingPrompt?.kind === 'REACTION_BATTERY') {
+      return 'storm';
+    }
+    if (timedWeather) return timedWeather;
+
+    const anyStormPaused = state.players.some(
+      (p) => p.blender.isPaused || p.blender.isBlockedFromStarting,
+    );
+    if (anyStormPaused) return 'storm';
+
+    return 'sunny';
+  }, [state.pendingPrompt, state.players, timedWeather]);
+
   return (
     <WebGLErrorBoundary>
       <div
         className="fixed inset-0 z-0 overflow-hidden"
         aria-hidden="true"
         data-scene-mode="3d"
+        data-weather={activeWeather}
       >
         <Canvas
           dpr={[1, 1.5]}
-          shadows={false}
+          shadows
           gl={{ antialias: true, powerPreference: 'low-power' }}
-          camera={{ position: [0, 5.7, 9.5], fov: 40, near: 0.1, far: 55 }}
+          camera={{ position: [0, 5.7, 9.5], fov: 40, near: 0.1, far: 65 }}
         >
-          <TableSceneContent state={state} />
+          <TableSceneContent state={state} weather={activeWeather} />
         </Canvas>
-        <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/35" />
+
+        {/* Bruma cálida sutil en pantalla durante Golpe de Calor */}
+        {activeWeather === 'heatwave' && (
+          <div className="pointer-events-none fixed inset-0 bg-gradient-to-t from-orange-500/18 via-amber-400/8 to-transparent transition-opacity duration-500" />
+        )}
       </div>
     </WebGLErrorBoundary>
   );
