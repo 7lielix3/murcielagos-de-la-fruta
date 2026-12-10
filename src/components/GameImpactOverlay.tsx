@@ -225,11 +225,11 @@ export const GameImpactOverlay: React.FC<GameImpactOverlayProps> = ({
   useEffect(() => {
     const roll = state.lastDiceRoll;
     if (!roll) return;
-    const sig = `${roll.actorId}-${roll.reason}-${roll.value}-${state.turnNumber}-${state.log.length}`;
+    const sig = `${roll.playerId}-${roll.reason}-${roll.value}-${state.turnNumber}-${state.log.length}`;
     if (sig === lastDiceSigRef.current) return;
     lastDiceSigRef.current = sig;
 
-    const actor = state.players.find((p) => p.id === roll.actorId);
+    const actor = state.players.find((p) => p.id === roll.playerId);
     setDiceEvent({
       id: eventIdRef.current++,
       value: roll.value,
