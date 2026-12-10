@@ -184,6 +184,8 @@ export interface GameLogEntry {
 
 export type JuiceDrawReward = 'TWO_FRUITS' | 'TWO_OBJECTS' | 'ONE_EACH';
 
+export type WeatherState = 'sunny' | 'storm' | 'heatwave';
+
 export interface GameState {
   players: PlayerState[];
   currentPlayerIndex: number;
@@ -191,6 +193,8 @@ export interface GameState {
   roundNumber: number;
   phase: TurnPhase;
   pendingPrompt: PendingPrompt | null;
+  weather: WeatherState;
+  weatherTurnsRemaining: number;
   fruitDeck: TableFruitCard[];
   fruitDiscard: TableFruitCard[];
   objectDeck: HandObjectCard[];

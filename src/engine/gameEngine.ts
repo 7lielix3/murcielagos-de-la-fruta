@@ -224,6 +224,8 @@ function enterPlayerTurn(
               state.winnerId = player.id;
               state.phase = 'GAME_OVER';
               state.pendingPrompt = null;
+              state.weather = 'sunny';
+              state.weatherTurnsRemaining = 0;
               addLog(
                 state,
                 'victory',
@@ -248,6 +250,12 @@ function enterPlayerTurn(
     if (player.skipNextTurn) {
       player.skipNextTurn = false;
       player.blender.isBlockedFromStarting = false;
+      if (state.weather !== 'sunny') {
+        state.weatherTurnsRemaining = Math.max(0, state.weatherTurnsRemaining - 1);
+        if (state.weatherTurnsRemaining <= 0) {
+          state.weather = 'sunny';
+        }
+      }
       addLog(
         state,
         'sabotage',
@@ -286,6 +294,15 @@ function endCurrentTurn(state: GameState, rng: RngFn): void {
   const activePlayer = getActivePlayer(state);
   activePlayer.blender.isBlockedFromStarting = false;
   state.pendingPrompt = null;
+
+  if (state.weather !== 'sunny') {
+    state.weatherTurnsRemaining = Math.max(0, state.weatherTurnsRemaining - 1);
+    if (state.weatherTurnsRemaining <= 0) {
+      state.weather = 'sunny';
+      state.weatherTurnsRemaining = 0;
+    }
+  }
+
   const nextIndex = (state.currentPlayerIndex + 1) % state.players.length;
   enterPlayerTurn(state, nextIndex, rng, false);
 }
@@ -313,6 +330,8 @@ export function createInitialGame(
     roundNumber: 1,
     phase: 'MAIN_ACTION',
     pendingPrompt: null,
+    weather: 'sunny',
+    weatherTurnsRemaining: 0,
     fruitDeck,
     fruitDiscard: [],
     objectDeck,
@@ -855,6 +874,8 @@ function handlePlayObject(
 
     case 'tormenta_electrica': {
       consumeCardFromHand();
+      state.weather = 'storm';
+      state.weatherTurnsRemaining = state.players.length;
       addLog(
         state,
         'sabotage',
@@ -957,6 +978,8 @@ function handlePlayObject(
 
     case 'golpe_calor': {
       consumeCardFromHand();
+      state.weather = 'heatwave';
+      state.weatherTurnsRemaining = 2;
       addLog(
         state,
         'sabotage',

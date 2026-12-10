@@ -9,11 +9,12 @@ import type {
   GameState,
   NormalFruitType,
   PlayerState,
+  WeatherState,
 } from '../engine/types.ts';
 
 const INK = '#1a110a';
 
-type WeatherMode = 'sunny' | 'storm' | 'heatwave';
+type WeatherMode = WeatherState;
 
 const WEATHER_PRESETS: Record<
   WeatherMode,
@@ -451,8 +452,8 @@ const CartoonClouds3D: React.FC<{ weather: WeatherMode }> = ({ weather }) => {
   );
 };
 
-/** Gotas de lluvia 3D para Tormenta Eléctrica */
-const StormRain3D: React.FC<{ active: boolean }> = ({ active }) => {
+/** Gotas de lluvia 3D para Tormenta Eléctrica (se desmonta al volver a soleado) */
+const StormRain3D: React.FC = () => {
   const rainRef = useRef<THREE.Group>(null);
   const drops = useMemo(
     () =>
@@ -466,7 +467,7 @@ const StormRain3D: React.FC<{ active: boolean }> = ({ active }) => {
   );
 
   useFrame((_state, delta) => {
-    if (!active || !rainRef.current) return;
+    if (!rainRef.current) return;
     rainRef.current.children.forEach((child, i) => {
       const d = drops[i];
       child.position.y -= d.speed * delta;
@@ -477,8 +478,6 @@ const StormRain3D: React.FC<{ active: boolean }> = ({ active }) => {
       }
     });
   });
-
-  if (!active) return null;
 
   return (
     <group ref={rainRef}>
@@ -492,20 +491,18 @@ const StormRain3D: React.FC<{ active: boolean }> = ({ active }) => {
   );
 };
 
-/** Bruma cálida ondulante para Golpe de Calor */
-const HeatHaze3D: React.FC<{ active: boolean }> = ({ active }) => {
+/** Bruma cálida ondulante para Golpe de Calor (se desmonta al volver a soleado) */
+const HeatHaze3D: React.FC = () => {
   const groupRef = useRef<THREE.Group>(null);
 
   useFrame(({ clock }) => {
-    if (!active || !groupRef.current) return;
+    if (!groupRef.current) return;
     const t = clock.getElapsedTime();
     groupRef.current.children.forEach((child, idx) => {
       child.position.y = 0.7 + Math.sin(t * 2.2 + idx * 1.5) * 0.25;
       child.position.x = Math.cos(t * 1.4 + idx) * 0.4;
     });
   });
-
-  if (!active) return null;
 
   return (
     <group ref={groupRef}>
@@ -1770,8 +1767,8 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state, weather })
       <DynamicSkyAndLights weather={weather} />
       <StylizedSun3D weather={weather} />
       <CartoonClouds3D weather={weather} />
-      <StormRain3D active={weather === 'storm'} />
-      <HeatHaze3D active={weather === 'heatwave'} />
+      {weather === 'storm' && <StormRain3D />}
+      {weather === 'heatwave' && <HeatHaze3D />}
 
       <MeadowHills3D />
       <WarmWoodTable />
@@ -1872,57 +1869,7 @@ interface TableScene3DProps {
 }
 
 export const TableScene3D: React.FC<TableScene3DProps> = ({ state }) => {
-  const [timedWeather, setTimedWeather] = useState<WeatherMode | null>(null);
-  const lastWeatherLogIdRef = useRef<string | null>(
-    state.log.length > 0 ? state.log[state.log.length - 1].id : null,
-  );
-
-  // Escuchar cartas de clima en state.log para disparar transiciones suaves
-  useEffect(() => {
-    if (state.log.length === 0) return;
-    const lastId = lastWeatherLogIdRef.current;
-    const lastIdx = lastId ? state.log.findIndex((e) => e.id === lastId) : state.log.length - 1;
-    const newEntries = lastIdx >= 0 ? state.log.slice(lastIdx + 1) : [];
-    lastWeatherLogIdRef.current = state.log[state.log.length - 1].id;
-
-    let detected: WeatherMode | null = null;
-    for (const entry of newEntries) {
-      const msg = entry.message.toLowerCase();
-      if (msg.includes('tormenta eléctrica') || msg.includes('tormenta electrica')) {
-        detected = 'storm';
-      } else if (msg.includes('golpe de calor')) {
-        detected = 'heatwave';
-      }
-    }
-
-    if (detected) {
-      setTimedWeather(detected);
-      const timer = window.setTimeout(() => setTimedWeather(null), 5500);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
-  }, [state.log]);
-
-  // Combinar estado en vivo (prompts / pausas activas) con el pulso temporal del clima
-  const activeWeather: WeatherMode = useMemo(() => {
-    if (
-      state.pendingPrompt?.kind === 'HEATWAVE_DECISION' ||
-      state.pendingPrompt?.kind === 'REACTION_JUICE_SHIELD'
-    ) {
-      return 'heatwave';
-    }
-    if (state.pendingPrompt?.kind === 'REACTION_BATTERY') {
-      return 'storm';
-    }
-    if (timedWeather) return timedWeather;
-
-    const anyStormPaused = state.players.some(
-      (p) => p.blender.isPaused || p.blender.isBlockedFromStarting,
-    );
-    if (anyStormPaused) return 'storm';
-
-    return 'sunny';
-  }, [state.pendingPrompt, state.players, timedWeather]);
+  const activeWeather: WeatherMode = state.weather ?? 'sunny';
 
   return (
     <WebGLErrorBoundary>
