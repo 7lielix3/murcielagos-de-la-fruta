@@ -3,9 +3,22 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { GameState, NormalFruitType, PlayerState } from '../engine/types.ts';
+import { DRINK_RECIPES, NORMAL_FRUITS } from '../engine/constants.ts';
+import type {
+  DrinkType,
+  GameState,
+  NormalFruitType,
+  PlayerState,
+} from '../engine/types.ts';
 
 const INK = '#160d07';
+
+const DRINK_COLORS: Record<DrinkType, { main: string; glow: string }> = {
+  agua_fruta: { main: '#38bdf8', glow: '#7dd3fc' },
+  batido_fruta: { main: '#f472b6', glow: '#f9a8d4' },
+  pulpa_fruta: { main: '#f59e0b', glow: '#fde047' },
+  jugo: { main: '#84cc16', glow: '#bef264' },
+};
 
 // Caché global para modelos .glb opcionales en /public/models/
 const glbTemplateCache = new Map<string, THREE.Group | null>();
@@ -53,8 +66,8 @@ function loadOptionalGlb(modelName: string): Promise<THREE.Group | null> {
  * Si no existe, devuelve null en silencio para usar el modelo procedural.
  */
 function useOptionalGlbModel(modelName: string): THREE.Group | null {
-  const [template, setTemplate] = useState<THREE.Group | null>(() =>
-    glbTemplateCache.get(modelName) ?? null,
+  const [template, setTemplate] = useState<THREE.Group | null>(
+    () => glbTemplateCache.get(modelName) ?? null,
   );
 
   useEffect(() => {
@@ -100,28 +113,24 @@ const FixedTiltedCamera: React.FC = () => {
 const WarmWoodTable: React.FC = () => {
   return (
     <group position={[0, -0.35, 0.3]}>
-      {/* Tablero principal de madera cálida */}
       <mesh position={[0, 0, 0]}>
         <cylinderGeometry args={[5.5, 5.25, 0.45, 10]} />
         <meshStandardMaterial color="#6e4222" roughness={0.82} flatShading />
         <Edges threshold={15} color={INK} />
       </mesh>
 
-      {/* Marco exterior más oscuro */}
       <mesh position={[0, -0.08, 0]}>
         <cylinderGeometry args={[5.78, 5.55, 0.32, 10]} />
         <meshStandardMaterial color="#442713" roughness={0.9} flatShading />
         <Edges threshold={15} color={INK} />
       </mesh>
 
-      {/* Tapete circular central iluminado */}
       <mesh position={[0, 0.235, -0.1]}>
         <cylinderGeometry args={[2.15, 2.25, 0.04, 12]} />
         <meshStandardMaterial color="#27472d" roughness={0.92} flatShading />
         <Edges threshold={15} color="#172c1b" />
       </mesh>
 
-      {/* Base del bosque alrededor de la mesa */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.35, -1.5]}>
         <circleGeometry args={[18, 16]} />
         <meshStandardMaterial color="#16291c" roughness={1} />
@@ -130,20 +139,133 @@ const WarmWoodTable: React.FC = () => {
   );
 };
 
-/** Árbol Mágico frondoso al fondo (soporta /public/models/arbol.glb) */
-const MagicTree3D: React.FC = () => {
+interface FallingFruitItem {
+  id: number;
+  fruitType: NormalFruitType;
+  startX: number;
+  startZ: number;
+  targetX: number;
+  targetZ: number;
+  spawnedAt: number;
+  isBonus: boolean;
+}
+
+interface FallingFruitMeshProps {
+  item: FallingFruitItem;
+  onDone: (id: number) => void;
+}
+
+/** Fruta 3D que cae desde la copa del Árbol Mágico y rebota sobre la mesa */
+const FallingFruitMesh: React.FC<FallingFruitMeshProps> = ({ item, onDone }) => {
+  const ref = useRef<THREE.Group>(null);
+  const finishedRef = useRef(false);
+
+  useFrame(() => {
+    if (!ref.current || finishedRef.current) return;
+    const elapsed = (performance.now() - item.spawnedAt) / 1000;
+    const duration = 1.65;
+    if (elapsed >= duration) {
+      finishedRef.current = true;
+      onDone(item.id);
+      return;
+    }
+
+    const p = Math.min(1, elapsed / duration);
+    // Desplazamiento horizontal suave desde el árbol hacia la mesa
+    const horiz = Math.min(1, p * 1.45);
+    const x = THREE.MathUtils.lerp(item.startX, item.targetX, horiz);
+    const z = THREE.MathUtils.lerp(item.startZ, item.targetZ, horiz);
+
+    // Caída parabólica + 2 rebotes breves en la superficie (y = 0.16)
+    let y = 0.16;
+    if (p < 0.48) {
+      const f = p / 0.48;
+      y = THREE.MathUtils.lerp(3.8, 0.16, f * f);
+    } else if (p < 0.72) {
+      const b1 = (p - 0.48) / 0.24;
+      y = 0.16 + Math.sin(b1 * Math.PI) * 0.72;
+    } else if (p < 0.88) {
+      const b2 = (p - 0.72) / 0.16;
+      y = 0.16 + Math.sin(b2 * Math.PI) * 0.26;
+    }
+
+    const fadeScale = p > 0.85 ? Math.max(0.01, (1 - p) / 0.15) : 1;
+    ref.current.position.set(x, y, z);
+    ref.current.rotation.x = elapsed * 4.2;
+    ref.current.rotation.z = elapsed * 3.1;
+    ref.current.scale.setScalar((item.isBonus ? 1.15 : 0.92) * fadeScale);
+  });
+
+  return (
+    <group ref={ref} position={[item.startX, 3.8, item.startZ]}>
+      <Fruit3D fruitType={item.fruitType} position={[0, 0, 0]} />
+    </group>
+  );
+};
+
+interface MagicTree3DProps {
+  shakeTrigger: number;
+  bonusFlashTrigger: number;
+}
+
+/** Árbol Mágico dinámico: se agita al robar frutas y destella verde/dorado con Abono/Fertilizante */
+const MagicTree3D: React.FC<MagicTree3DProps> = ({
+  shakeTrigger,
+  bonusFlashTrigger,
+}) => {
   const glb = useOptionalGlbModel('arbol');
   const firefliesRef = useRef<THREE.Group>(null);
   const canopyRef = useRef<THREE.Group>(null);
+  const flashLightRef = useRef<THREE.PointLight>(null);
+  const flashMeshRef = useRef<THREE.Mesh>(null);
 
-  useFrame(({ clock }) => {
+  const shakeEnergyRef = useRef(0);
+  const flashEnergyRef = useRef(0);
+
+  useEffect(() => {
+    if (shakeTrigger > 0) {
+      shakeEnergyRef.current = 1;
+    }
+  }, [shakeTrigger]);
+
+  useEffect(() => {
+    if (bonusFlashTrigger > 0) {
+      shakeEnergyRef.current = 1.25;
+      flashEnergyRef.current = 1;
+    }
+  }, [bonusFlashTrigger]);
+
+  useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
+
+    if (shakeEnergyRef.current > 0) {
+      shakeEnergyRef.current = Math.max(0, shakeEnergyRef.current - delta * 1.45);
+    }
+    if (flashEnergyRef.current > 0) {
+      flashEnergyRef.current = Math.max(0, flashEnergyRef.current - delta * 1.05);
+    }
+
+    const shake = shakeEnergyRef.current;
     if (canopyRef.current) {
       canopyRef.current.rotation.y = Math.sin(t * 0.35) * 0.04;
+      canopyRef.current.rotation.z = Math.sin(t * 22) * 0.09 * shake;
+      canopyRef.current.position.x = Math.sin(t * 18) * 0.14 * shake;
     }
+
     if (firefliesRef.current) {
-      firefliesRef.current.position.y = Math.sin(t * 1.4) * 0.14;
-      firefliesRef.current.rotation.y = t * 0.22;
+      firefliesRef.current.position.y = 3.6 + Math.sin(t * 1.4) * 0.14;
+      firefliesRef.current.rotation.y = t * (0.22 + flashEnergyRef.current * 1.6);
+    }
+
+    if (flashLightRef.current) {
+      flashLightRef.current.intensity = flashEnergyRef.current * 36;
+    }
+    if (flashMeshRef.current) {
+      const f = flashEnergyRef.current;
+      flashMeshRef.current.visible = f > 0.02;
+      flashMeshRef.current.scale.setScalar(1 + (1 - f) * 1.4);
+      const mat = flashMeshRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = f * 0.45;
     }
   });
 
@@ -153,6 +275,19 @@ const MagicTree3D: React.FC = () => {
 
   return (
     <group position={[0, -1.1, -5.8]}>
+      {/* Luz de destello verde/dorado para Abono y Fertilizante */}
+      <pointLight
+        ref={flashLightRef}
+        position={[0, 4.3, 1.4]}
+        intensity={0}
+        distance={14}
+        color="#bef264"
+      />
+      <mesh ref={flashMeshRef} position={[0, 4.3, 0.4]} visible={false}>
+        <icosahedronGeometry args={[2.5, 1]} />
+        <meshBasicMaterial color="#fde047" transparent opacity={0} wireframe />
+      </mesh>
+
       {/* Tronco robusto low-poly */}
       <mesh position={[0, 1.85, 0]}>
         <cylinderGeometry args={[0.72, 1.25, 3.8, 7]} />
@@ -219,43 +354,129 @@ const MagicTree3D: React.FC = () => {
   );
 };
 
+/** Chispas azul eléctrico para licuadoras afectadas por Desconexión o Tormenta Eléctrica */
+const ElectricSparks3D: React.FC = () => {
+  const sparksRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!sparksRef.current) return;
+    const t = clock.getElapsedTime();
+    sparksRef.current.children.forEach((child, idx) => {
+      const phase = t * 9 + idx * 1.7;
+      const angle = phase * 0.9;
+      const radius = 0.42 + (idx % 2) * 0.14;
+      child.position.set(
+        Math.cos(angle) * radius,
+        0.45 + ((Math.sin(phase * 1.4) + 1) * 0.42),
+        Math.sin(angle) * radius,
+      );
+      child.rotation.set(phase, phase * 1.3, 0);
+      const blink = Math.sin(t * 26 + idx * 2.3) > -0.25 ? 1 : 0.01;
+      child.scale.setScalar(blink);
+    });
+  });
+
+  return (
+    <group ref={sparksRef}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh key={i}>
+          <octahedronGeometry args={[0.085, 0]} />
+          <meshBasicMaterial color={i % 2 === 0 ? '#38bdf8' : '#e0f2fe'} />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+/** Domo/escudo verde translúcido para jugadores con Pesticida activo */
+const PesticideDome3D: React.FC = () => {
+  const domeRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    if (!domeRef.current) return;
+    const pulse = 1 + Math.sin(clock.getElapsedTime() * 2.5) * 0.03;
+    domeRef.current.scale.setScalar(pulse);
+  });
+
+  return (
+    <group position={[0, 0.04, 0]}>
+      <mesh ref={domeRef}>
+        <sphereGeometry args={[0.88, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial
+          color="#22c55e"
+          emissive="#16a34a"
+          emissiveIntensity={0.45}
+          transparent
+          opacity={0.26}
+          side={THREE.DoubleSide}
+          roughness={0.2}
+        />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <ringGeometry args={[0.8, 0.9, 18]} />
+        <meshBasicMaterial color="#4ade80" side={THREE.DoubleSide} transparent opacity={0.85} />
+      </mesh>
+    </group>
+  );
+};
+
 interface Blender3DProps {
   position: [number, number, number];
-  isBlending: boolean;
+  drinkType: DrinkType | null;
+  turnsRemaining: number;
   isPaused: boolean;
+  isBlocked: boolean;
   hasPesticide: boolean;
   isActiveTurn: boolean;
 }
 
-/** Licuadora low-poly estilizada (soporta /public/models/licuadora.glb) */
+/** Licuadora reactiva con vibración, giro brillante, anillo de progreso, chispas y domo de Pesticida */
 const Blender3D: React.FC<Blender3DProps> = ({
   position,
-  isBlending,
+  drinkType,
+  turnsRemaining,
   isPaused,
+  isBlocked,
   hasPesticide,
   isActiveTurn,
 }) => {
   const glb = useOptionalGlbModel('licuadora');
-  const groupRef = useRef<THREE.Group>(null);
+  const shakeRef = useRef<THREE.Group>(null);
+  const pitcherRef = useRef<THREE.Group>(null);
 
-  useFrame(({ clock }) => {
-    if (!groupRef.current) return;
+  const isBlending = drinkType !== null;
+  const isElectrified = isPaused || isBlocked;
+  const drinkPalette = drinkType ? DRINK_COLORS[drinkType] : null;
+  const totalTurns = drinkType ? DRINK_RECIPES[drinkType].turns : 1;
+  const completedRatio = isBlending
+    ? Math.max(0.2, Math.min(1, (totalTurns - turnsRemaining + 0.35) / Math.max(1, totalTurns)))
+    : 0;
+
+  useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
-    if (isBlending && !isPaused) {
-      groupRef.current.position.x = position[0] + Math.sin(t * 28) * 0.025;
-      groupRef.current.position.y = position[1] + Math.abs(Math.sin(t * 14)) * 0.03;
-    } else {
-      groupRef.current.position.x = position[0];
-      groupRef.current.position.y = position[1];
+    if (shakeRef.current) {
+      if (isBlending && !isElectrified) {
+        shakeRef.current.position.x = position[0] + Math.sin(t * 30) * 0.022;
+        shakeRef.current.position.y = position[1] + Math.abs(Math.sin(t * 15)) * 0.028;
+      } else {
+        shakeRef.current.position.x = position[0];
+        shakeRef.current.position.y = position[1];
+      }
+    }
+
+    if (pitcherRef.current) {
+      if (isBlending && !isElectrified) {
+        pitcherRef.current.rotation.y += delta * 2.6;
+      }
     }
   });
 
-  const liquidColor = isPaused ? '#38bdf8' : '#f59e0b';
-
   return (
-    <group ref={groupRef} position={position}>
+    <group ref={shakeRef} position={position}>
       {glb ? (
-        <primitive object={glb} scale={0.75} />
+        <group ref={pitcherRef}>
+          <primitive object={glb} scale={0.75} />
+        </group>
       ) : (
         <>
           {/* Base de la licuadora */}
@@ -273,55 +494,91 @@ const Blender3D: React.FC<Blender3DProps> = ({
           <mesh position={[0, 0.22, 0.37]}>
             <boxGeometry args={[0.14, 0.12, 0.06]} />
             <meshStandardMaterial
-              color={isBlending ? '#22c55e' : '#fbbf24'}
-              emissive={isBlending ? '#16a34a' : '#000000'}
-              emissiveIntensity={0.8}
+              color={isElectrified ? '#38bdf8' : isBlending ? '#22c55e' : '#fbbf24'}
+              emissive={isElectrified ? '#0284c7' : isBlending ? '#16a34a' : '#000000'}
+              emissiveIntensity={0.9}
             />
             <Edges threshold={15} color={INK} />
           </mesh>
 
-          {/* Vaso translúcido */}
-          <mesh position={[0, 0.78, 0]}>
-            <cylinderGeometry args={[0.38, 0.28, 0.72, 7]} />
-            <meshStandardMaterial
-              color="#d1fae5"
-              transparent
-              opacity={0.45}
-              roughness={0.2}
-              flatShading
-            />
-            <Edges threshold={15} color={INK} />
-          </mesh>
-
-          {/* Líquido interior cuando está preparando bebida */}
-          {isBlending && (
-            <mesh position={[0, 0.68, 0]}>
-              <cylinderGeometry args={[0.31, 0.24, 0.46, 7]} />
+          {/* Vaso giratorio con líquido del color de la bebida */}
+          <group ref={pitcherRef}>
+            <mesh position={[0, 0.78, 0]}>
+              <cylinderGeometry args={[0.38, 0.28, 0.72, 7]} />
               <meshStandardMaterial
-                color={liquidColor}
-                emissive={liquidColor}
-                emissiveIntensity={0.65}
+                color="#d1fae5"
+                transparent
+                opacity={0.44}
+                roughness={0.2}
                 flatShading
               />
+              <Edges threshold={15} color={INK} />
             </mesh>
-          )}
 
-          {/* Tapa superior */}
-          <mesh position={[0, 1.18, 0]}>
-            <cylinderGeometry args={[0.35, 0.4, 0.12, 7]} />
-            <meshStandardMaterial color="#3b2313" roughness={0.7} flatShading />
-            <Edges threshold={15} color={INK} />
-          </mesh>
+            {isBlending && drinkPalette && (
+              <mesh position={[0, 0.68, 0]}>
+                <cylinderGeometry args={[0.31, 0.24, 0.48, 7]} />
+                <meshStandardMaterial
+                  color={isElectrified ? '#38bdf8' : drinkPalette.main}
+                  emissive={isElectrified ? '#0ea5e9' : drinkPalette.glow}
+                  emissiveIntensity={isElectrified ? 0.55 : 0.95}
+                  flatShading
+                />
+              </mesh>
+            )}
+
+            {/* Tapa superior */}
+            <mesh position={[0, 1.18, 0]}>
+              <cylinderGeometry args={[0.35, 0.4, 0.12, 7]} />
+              <meshStandardMaterial color="#3b2313" roughness={0.7} flatShading />
+              <Edges threshold={15} color={INK} />
+            </mesh>
+          </group>
         </>
       )}
 
-      {/* Aro protector de Pesticida */}
-      {hasPesticide && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
-          <ringGeometry args={[0.52, 0.62, 16]} />
-          <meshBasicMaterial color="#38bdf8" side={THREE.DoubleSide} transparent opacity={0.8} />
-        </mesh>
+      {/* Anillo de progreso + esferas de turnos restantes */}
+      {isBlending && drinkPalette && (
+        <group position={[0, 0.06, 0]}>
+          {/* Fondo del anillo */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.48, 0.58, 24]} />
+            <meshBasicMaterial color="#1f2937" side={THREE.DoubleSide} transparent opacity={0.65} />
+          </mesh>
+          {/* Arco de progreso */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+            <ringGeometry args={[0.48, 0.58, 24, 1, 0, Math.PI * 2 * completedRatio]} />
+            <meshBasicMaterial
+              color={isElectrified ? '#38bdf8' : drinkPalette.glow}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          {/* Orbes flotantes indicando turnos restantes */}
+          {Array.from({ length: Math.max(1, turnsRemaining) }).map((_, idx) => {
+            const angle = (idx / Math.max(1, turnsRemaining)) * Math.PI * 2;
+            const radius = turnsRemaining > 1 ? 0.22 : 0;
+            return (
+              <mesh
+                key={idx}
+                position={[Math.cos(angle) * radius, 1.38, Math.sin(angle) * radius]}
+              >
+                <octahedronGeometry args={[0.085, 0]} />
+                <meshStandardMaterial
+                  color={isElectrified ? '#38bdf8' : drinkPalette.glow}
+                  emissive={isElectrified ? '#0ea5e9' : drinkPalette.main}
+                  emissiveIntensity={1.2}
+                />
+              </mesh>
+            );
+          })}
+        </group>
       )}
+
+      {/* Chispas azul eléctrico (Desconexión / Tormenta Eléctrica) */}
+      {isElectrified && <ElectricSparks3D />}
+
+      {/* Domo verde translúcido (Pesticida) */}
+      {hasPesticide && <PesticideDome3D />}
     </group>
   );
 };
@@ -567,17 +824,16 @@ function getPlayerAreaLayout(
     };
   }
 
-  // Modo clásico 2 bots
   if (botIndex === 0) {
     return {
       blenderPos: [-2.6, -0.1, -1.65],
-      fruitOrigin: [-1.75, 0.14, -1.35],
+      fruitOrigin: [-1.7, 0.14, -1.35],
       dirX: 1,
     };
   }
   return {
     blenderPos: [2.6, -0.1, -1.65],
-    fruitOrigin: [1.75, 0.14, -1.35],
+    fruitOrigin: [1.7, 0.14, -1.35],
     dirX: -1,
   };
 }
@@ -589,6 +845,88 @@ interface TableSceneContentProps {
 const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
   const bots = state.players.filter((p) => p.isBot);
   const activePlayerId = state.players[state.currentPlayerIndex]?.id;
+
+  const [shakeTrigger, setShakeTrigger] = useState(0);
+  const [bonusFlashTrigger, setBonusFlashTrigger] = useState(0);
+  const [fallingFruits, setFallingFruits] = useState<FallingFruitItem[]>([]);
+
+  const prevRoundRef = useRef<number>(state.roundNumber);
+  const lastProcessedLogIdRef = useRef<string | null>(
+    state.log.length > 0 ? state.log[state.log.length - 1].id : null,
+  );
+  const fallIdCounterRef = useRef(1);
+
+  const spawnFallingFruits = (count: number, isBonus: boolean) => {
+    const now = performance.now();
+    const spawned: FallingFruitItem[] = Array.from({ length: Math.min(count, 6) }).map((_, i) => {
+      const fruitType = NORMAL_FRUITS[Math.floor(Math.random() * NORMAL_FRUITS.length)];
+      const spreadX = (Math.random() - 0.5) * 3.8;
+      const spreadZ = -1.2 + Math.random() * 3.4;
+      return {
+        id: fallIdCounterRef.current++,
+        fruitType,
+        startX: (Math.random() - 0.5) * 2.4,
+        startZ: -4.4 + (Math.random() - 0.5) * 0.8,
+        targetX: spreadX,
+        targetZ: spreadZ,
+        spawnedAt: now + i * 95,
+        isBonus,
+      };
+    });
+    setFallingFruits((prev) => [...prev.slice(-10), ...spawned]);
+  };
+
+  // Reaccionar al inicio de nueva ronda
+  useEffect(() => {
+    if (state.roundNumber !== prevRoundRef.current) {
+      prevRoundRef.current = state.roundNumber;
+      setShakeTrigger((v) => v + 1);
+      spawnFallingFruits(2, false);
+    }
+  }, [state.roundNumber]);
+
+  // Reaccionar a nuevos eventos del motor en state.log (robo de fruta, Abono, Fertilizante)
+  useEffect(() => {
+    if (state.log.length === 0) return;
+    const lastId = lastProcessedLogIdRef.current;
+    const lastIndex = lastId ? state.log.findIndex((e) => e.id === lastId) : state.log.length - 1;
+    const newEntries = lastIndex >= 0 ? state.log.slice(lastIndex + 1) : state.log.slice(-2);
+    lastProcessedLogIdRef.current = state.log[state.log.length - 1].id;
+
+    if (newEntries.length === 0) return;
+
+    let shouldShake = false;
+    let bonusCount = 0;
+
+    for (const entry of newEntries) {
+      const msg = entry.message.toLowerCase();
+      const isFertilizerOrCompost =
+        msg.includes('abono') || msg.includes('fertilizante');
+
+      if (isFertilizerOrCompost) {
+        const bonusMatch = entry.message.match(/\+(\d+)/);
+        const parsed = bonusMatch ? Number.parseInt(bonusMatch[1], 10) : 2;
+        bonusCount = Math.max(bonusCount, Number.isFinite(parsed) && parsed > 0 ? parsed : 2);
+      } else if (
+        entry.category === 'draw' ||
+        (msg.includes('roba') && msg.includes('fruta'))
+      ) {
+        shouldShake = true;
+      }
+    }
+
+    if (bonusCount > 0) {
+      setBonusFlashTrigger((v) => v + 1);
+      spawnFallingFruits(bonusCount, true);
+    } else if (shouldShake) {
+      setShakeTrigger((v) => v + 1);
+      spawnFallingFruits(1, false);
+    }
+  }, [state.log]);
+
+  const handleFallingFruitDone = (id: number) => {
+    setFallingFruits((prev) => prev.filter((item) => item.id !== id));
+  };
 
   return (
     <>
@@ -609,29 +947,44 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
       <directionalLight position={[-4, 8, -6]} intensity={0.75} color="#86efac" />
 
       <WarmWoodTable />
-      <MagicTree3D />
+      <MagicTree3D
+        shakeTrigger={shakeTrigger}
+        bonusFlashTrigger={bonusFlashTrigger}
+      />
 
-      {/* Licuadoras y frutas visibles de cada jugador */}
+      {/* Frutas 3D cayendo y rebotando desde la copa del Árbol Mágico */}
+      {fallingFruits.map((item) => (
+        <FallingFruitMesh
+          key={item.id}
+          item={item}
+          onDone={handleFallingFruitDone}
+        />
+      ))}
+
+      {/* Licuadoras y frutas visibles agrupadas de cada jugador */}
       {state.players.map((player) => {
         const botIdx = bots.findIndex((b) => b.id === player.id);
         const layout = getPlayerAreaLayout(player, botIdx, bots.length);
-        const visibleFruits = player.tableFruits.slice(0, 6);
+        const visibleFruits = player.tableFruits.slice(0, 8);
+        const job = player.blender.inProgress;
 
         return (
           <group key={player.id}>
             <Blender3D
               position={layout.blenderPos}
-              isBlending={player.blender.inProgress !== null}
+              drinkType={job ? job.drink : null}
+              turnsRemaining={job ? job.turnsRemaining : 0}
               isPaused={player.blender.isPaused}
+              isBlocked={player.blender.isBlockedFromStarting}
               hasPesticide={player.hasPesticide}
               isActiveTurn={activePlayerId === player.id}
             />
 
             {visibleFruits.map((fruit, fIdx) => {
-              const col = fIdx % 3;
-              const row = Math.floor(fIdx / 3);
-              const fx = layout.fruitOrigin[0] + col * 0.62 * layout.dirX;
-              const fz = layout.fruitOrigin[2] + row * 0.62;
+              const col = fIdx % 4;
+              const row = Math.floor(fIdx / 4);
+              const fx = layout.fruitOrigin[0] + col * 0.56 * layout.dirX;
+              const fz = layout.fruitOrigin[2] + row * 0.58;
               return (
                 <Fruit3D
                   key={fruit.instanceId}
@@ -689,7 +1042,6 @@ export const TableScene3D: React.FC<TableScene3DProps> = ({ state }) => {
         >
           <TableSceneContent state={state} />
         </Canvas>
-        {/* Viñeta cálida sutil para legibilidad del HUD */}
         <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/55" />
       </div>
     </WebGLErrorBoundary>
