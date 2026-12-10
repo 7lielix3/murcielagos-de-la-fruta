@@ -9,11 +9,13 @@ import { findAvailableRecipesForPlayer } from '../engine/recipes.ts';
 import type { GameState, JuiceDrawReward, PlayerState } from '../engine/types.ts';
 import { BatAvatar, getPlayerBatExpression } from './BatAvatar.tsx';
 import { CardArtwork } from './CardArtwork.tsx';
+import { isPlayerDangerClose } from './GameImpactOverlay.tsx';
 
 interface PlayerTableZoneProps {
   state: GameState;
   player: PlayerState;
   isHumanMainTurn: boolean;
+  isShaken?: boolean;
   onOpenBlenderSheet: () => void;
   onDrinkJuice: (drinkInstanceId: string, reward: JuiceDrawReward) => void;
 }
@@ -22,6 +24,7 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
   state,
   player,
   isHumanMainTurn,
+  isShaken = false,
   onOpenBlenderSheet,
   onDrinkJuice,
 }) => {
@@ -36,12 +39,15 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
     !player.blender.isBlockedFromStarting &&
     availableRecipes.length > 0;
   const batExpression = getPlayerBatExpression(player, state);
+  const isDanger = isPlayerDangerClose(player) && !state.winnerId;
 
   return (
     <>
       <section
         aria-label="Tu mesa visible"
         className={`mx-2.5 mt-2 rounded-2xl border p-3 backdrop-blur-xs transition sm:mx-4 ${
+          isShaken ? 'animate-impact-shake' : ''
+        } ${
           isHumanMainTurn
             ? 'border-amber-400/70 bg-[#11231c]/82 card-elevated'
             : 'border-emerald-900/70 bg-[#0d1b15]/78'
@@ -50,7 +56,12 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
         {/* Cabecera de tu mesa */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <BatAvatar expression={batExpression} size="md" alt={player.name} />
+            <BatAvatar
+              expression={batExpression}
+              size="md"
+              dangerPulse={isDanger}
+              alt={player.name}
+            />
             <div className="flex items-center gap-1.5">
               <span
                 className={`inline-block h-2.5 w-2.5 rounded-full ${
@@ -98,7 +109,13 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
         {/* Licuadora + Bebidas Terminadas */}
         <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {/* Tarjeta de Licuadora Permanente */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-800/70 bg-[#091410] p-2.5">
+          <div
+            className={`flex items-center justify-between gap-3 rounded-xl border bg-[#091410] p-2.5 ${
+              isDanger
+                ? 'border-rose-500 ring-2 ring-rose-500/70 animate-pulse'
+                : 'border-emerald-800/70'
+            }`}
+          >
             <div className="flex items-center gap-2.5">
               <CardArtwork assetId="licuadora" className="h-16 w-12 shrink-0" />
               <div className="min-w-0">

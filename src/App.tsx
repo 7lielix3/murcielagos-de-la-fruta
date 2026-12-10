@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Box, Layers } from 'lucide-react';
+import { Box, Layers, Volume2, VolumeX } from 'lucide-react';
 import { CardCollectionModal } from './components/CardCollectionModal.tsx';
+import { GameImpactOverlay } from './components/GameImpactOverlay.tsx';
 import { GameLogDrawer } from './components/GameLogDrawer.tsx';
 import { GameModalsHub, InspectedCardContext } from './components/modals/GameModalsHub.tsx';
 import { PlayerHandDock } from './components/PlayerHandDock.tsx';
@@ -12,6 +13,7 @@ import { StartScreen } from './components/StartScreen.tsx';
 import { TableCenterBar } from './components/TableCenterBar.tsx';
 import { TableScene3D } from './components/TableScene3D.tsx';
 import { useGameController } from './hooks/useGameController.ts';
+import { isSoundMuted, toggleSoundMuted } from './utils/soundFX.ts';
 
 export const App: React.FC = () => {
   const {
@@ -37,6 +39,8 @@ export const App: React.FC = () => {
   const [isRulesOpen, setIsRulesOpen] = useState(false);
   const [isCollectionOpen, setIsCollectionOpen] = useState(false);
   const [inspectedCard, setInspectedCard] = useState<InspectedCardContext | null>(null);
+  const [shakenPlayerId, setShakenPlayerId] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState<boolean>(() => isSoundMuted());
   const [is3DMode, setIs3DMode] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('murcielagos_3d_mode');
@@ -45,6 +49,17 @@ export const App: React.FC = () => {
       return true;
     }
   });
+
+  const handleToggleMute = () => {
+    setIsMuted(toggleSoundMuted());
+  };
+
+  const triggerShakePlayer = useCallback((playerId: string) => {
+    setShakenPlayerId(playerId);
+    window.setTimeout(() => {
+      setShakenPlayerId((curr) => (curr === playerId ? null : curr));
+    }, 620);
+  }, []);
 
   const toggle3DMode = () => {
     setIs3DMode((prev) => {
@@ -95,10 +110,16 @@ export const App: React.FC = () => {
             {/* Escenario 3D interactivo de fondo (se desmonta en modo 2D ligero) */}
             {is3DMode && <TableScene3D state={gameState!} />}
 
+            {/* Capa de impacto estilo UNO: alertas, banners de cartas, confeti y dado 3D */}
+            <GameImpactOverlay
+              state={gameState!}
+              onShakePlayer={triggerShakePlayer}
+            />
+
             {/* Columna principal del tablero mobile-first */}
             <main className="relative z-10 flex min-w-0 flex-1 flex-col justify-between lg:overflow-y-auto">
               <div>
-                {/* Barra superior accesible con h1 único en partida y toggle 3D / 2D */}
+                {/* Barra superior accesible con h1 único en partida, toggle 3D/2D y audio */}
                 <header className="flex items-center justify-between gap-2 border-b border-emerald-900/60 bg-[#08100d]/85 px-3 py-2 backdrop-blur-xs sm:px-4">
                   <h1 className="truncate font-display text-sm font-bold text-amber-300 sm:text-base">
                     Murciélagos de la Fruta
@@ -129,6 +150,24 @@ export const App: React.FC = () => {
                           <Layers className="h-3.5 w-3.5" />
                           <span>2D ligero</span>
                         </>
+                      )}
+                    </button>
+                    <button
+                      id="btn-toggle-sound"
+                      type="button"
+                      onClick={handleToggleMute}
+                      aria-label={isMuted ? 'Activar sonido' : 'Silenciar sonido'}
+                      title={isMuted ? 'Activar efectos de sonido' : 'Silenciar efectos de sonido'}
+                      className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition ${
+                        isMuted
+                          ? 'border-stone-700 bg-stone-900/80 text-stone-400 hover:text-stone-200'
+                          : 'border-emerald-700/70 bg-emerald-950/80 text-emerald-200 hover:bg-emerald-900/80'
+                      }`}
+                    >
+                      {isMuted ? (
+                        <VolumeX className="h-3.5 w-3.5" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5" />
                       )}
                     </button>
                     <span className="hidden font-mono text-[11px] text-emerald-300 sm:inline">
@@ -163,6 +202,7 @@ export const App: React.FC = () => {
                   bots={botPlayers}
                   activePlayerId={activePlayer!.id}
                   expectedActorId={expectedActorId}
+                  shakenPlayerId={shakenPlayerId}
                 />
 
                 {/* Mazos centrales, Reserva Mega Frutas y último evento */}
@@ -178,6 +218,7 @@ export const App: React.FC = () => {
                   state={gameState!}
                   player={humanPlayer!}
                   isHumanMainTurn={isHumanMainTurn}
+                  isShaken={shakenPlayerId === humanPlayer!.id}
                   onOpenBlenderSheet={() => setIsBlenderOpen(true)}
                   onDrinkJuice={(drinkInstanceId, reward) =>
                     dispatchCommand({

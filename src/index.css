@@ -87,3 +87,24 @@
 .animate-float-slow {
   animation: floatSlow 3.4s ease-in-out infinite;
 }
+
+@keyframes impactShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15%,
+  45%,
+  75% {
+    transform: translateX(-6px);
+  }
+  30%,
+  60%,
+  90% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-impact-shake {
+  animation: impactShake 0.52s ease-in-out;
+}

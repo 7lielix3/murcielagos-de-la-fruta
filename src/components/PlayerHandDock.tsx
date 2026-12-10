@@ -15,6 +15,7 @@ import type {
   PlayObjectPayload,
   PlayerState,
 } from '../engine/types.ts';
+import { playCardSlide } from '../utils/soundFX.ts';
 import { CardArtwork } from './CardArtwork.tsx';
 
 interface PlayerHandDockProps {
@@ -195,11 +196,13 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
 
   const openCardInspector = (card: HandObjectCard) => {
     if (isBlindRevealPhase && card.hiddenForOwner) {
+      playCardSlide();
       onRevealBlindCard(card.instanceId);
       return;
     }
     if (card.hiddenForOwner) return;
 
+    playCardSlide();
     setInspectedCard(card);
     setIsSelectingTarget(false);
     setSelectedOwnFruitId(human.tableFruits[0]?.instanceId ?? '');
@@ -223,6 +226,7 @@ export const PlayerHandDock: React.FC<PlayerHandDockProps> = ({
 
   const submitPlay = (payload: PlayObjectPayload) => {
     if (!inspectedCard) return;
+    playCardSlide();
     onPlayObject(inspectedCard.instanceId, payload);
     closeInspector();
   };

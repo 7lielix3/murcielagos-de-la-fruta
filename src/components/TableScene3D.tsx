@@ -428,6 +428,7 @@ interface Blender3DProps {
   isBlocked: boolean;
   hasPesticide: boolean;
   isActiveTurn: boolean;
+  isDangerClose: boolean;
 }
 
 /** Licuadora reactiva con vibración, giro brillante, anillo de progreso, chispas y domo de Pesticida */
@@ -439,6 +440,7 @@ const Blender3D: React.FC<Blender3DProps> = ({
   isBlocked,
   hasPesticide,
   isActiveTurn,
+  isDangerClose,
 }) => {
   const glb = useOptionalGlbModel('licuadora');
   const shakeRef = useRef<THREE.Group>(null);
@@ -579,6 +581,14 @@ const Blender3D: React.FC<Blender3DProps> = ({
 
       {/* Domo verde translúcido (Pesticida) */}
       {hasPesticide && <PesticideDome3D />}
+
+      {/* Aro rojo pulsante de alerta ("¡A 1 TURNO DE GANAR!") */}
+      {isDangerClose && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
+          <ringGeometry args={[0.62, 0.76, 20]} />
+          <meshBasicMaterial color="#f43f5e" side={THREE.DoubleSide} transparent opacity={0.9} />
+        </mesh>
+      )}
     </group>
   );
 };
@@ -968,6 +978,11 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
         const visibleFruits = player.tableFruits.slice(0, 8);
         const job = player.blender.inProgress;
 
+        const isDanger =
+          !state.winnerId &&
+          (player.completedDrinks.reduce((acc, d) => acc + d.points, 0) >= 2 ||
+            job?.drink === 'pulpa_fruta');
+
         return (
           <group key={player.id}>
             <Blender3D
@@ -978,6 +993,7 @@ const TableSceneContent: React.FC<TableSceneContentProps> = ({ state }) => {
               isBlocked={player.blender.isBlockedFromStarting}
               hasPesticide={player.hasPesticide}
               isActiveTurn={activePlayerId === player.id}
+              isDangerClose={isDanger}
             />
 
             {visibleFruits.map((fruit, fIdx) => {

@@ -10,12 +10,14 @@ import { getBlindCardCount, getPlayerPoints } from '../engine/gameEngine.ts';
 import type { GameState, PlayerState } from '../engine/types.ts';
 import { BatAvatar, getPlayerBatExpression } from './BatAvatar.tsx';
 import { CardArtwork } from './CardArtwork.tsx';
+import { isPlayerDangerClose } from './GameImpactOverlay.tsx';
 
 interface RivalStripProps {
   state: GameState;
   bots: PlayerState[];
   activePlayerId: string;
   expectedActorId: string | null;
+  shakenPlayerId?: string | null;
 }
 
 export const RivalStrip: React.FC<RivalStripProps> = ({
@@ -23,6 +25,7 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
   bots,
   activePlayerId,
   expectedActorId,
+  shakenPlayerId = null,
 }) => {
   return (
     <section
@@ -41,6 +44,8 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
           c.knownToPlayerIds.includes('human'),
         );
         const batExpression = getPlayerBatExpression(bot, state);
+        const isDanger = isPlayerDangerClose(bot) && !state.winnerId;
+        const isShaken = shakenPlayerId === bot.id;
 
         return (
           <article
@@ -48,7 +53,7 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
             id={`rival-panel-${bot.id}`}
             className={`rounded-xl border p-2.5 transition ${
               bots.length === 3 && idx === 2 ? 'col-span-2 sm:col-span-1' : ''
-            } ${
+            } ${isShaken ? 'animate-impact-shake' : ''} ${
               isTurn || isResponding
                 ? 'border-amber-400/80 bg-[#152a21]/82 backdrop-blur-xs shadow-md'
                 : 'border-emerald-900/70 bg-[#0e1c16]/78 backdrop-blur-xs'
@@ -57,7 +62,12 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
             {/* Cabecera Avatar + Nombre + Puntos */}
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex min-w-0 items-center gap-2">
-                <BatAvatar expression={batExpression} size="sm" alt={bot.name} />
+                <BatAvatar
+                  expression={batExpression}
+                  size="sm"
+                  dangerPulse={isDanger}
+                  alt={bot.name}
+                />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1">
                     <span
@@ -106,7 +116,13 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
             </div>
 
             {/* Licuadora + Mano oculta */}
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-[#09130f] px-2 py-1.5 text-[11px]">
+            <div
+              className={`mt-2 flex items-center justify-between gap-2 rounded-lg bg-[#09130f] px-2 py-1.5 text-[11px] ${
+                isDanger
+                  ? 'border border-rose-500 ring-2 ring-rose-500/65 animate-pulse'
+                  : ''
+              }`}
+            >
               <div className="flex min-w-0 items-center gap-1.5">
                 <CardArtwork assetId="licuadora" className="h-7 w-5 shrink-0" compact />
                 {job ? (

@@ -56,6 +56,7 @@ export function getPlayerBatExpression(
 interface BatAvatarProps {
   expression: BatExpression;
   size?: 'sm' | 'md' | 'lg';
+  dangerPulse?: boolean;
   className?: string;
   alt?: string;
 }
@@ -293,6 +294,7 @@ function renderCartoonBatSvg(expression: BatExpression): React.ReactNode {
 export const BatAvatar: React.FC<BatAvatarProps> = ({
   expression,
   size = 'md',
+  dangerPulse = false,
   className = '',
   alt,
 }) => {
@@ -309,7 +311,11 @@ export const BatAvatar: React.FC<BatAvatarProps> = ({
       animate={{ scale: 1, rotate: 0 }}
       transition={{ type: 'spring', stiffness: 360, damping: 20 }}
       title={EXPRESSION_LABELS[expression]}
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 shadow-md ${SIZE_CLASSES[size]} ${BG_BY_EXPRESSION[expression]} ${className}`}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 shadow-md ${SIZE_CLASSES[size]} ${
+        dangerPulse
+          ? 'border-rose-500 ring-2 ring-rose-500/80 shadow-[0_0_16px_rgba(244,63,94,0.85)] animate-pulse'
+          : BG_BY_EXPRESSION[expression]
+      } ${className}`}
       data-bat-expression={expression}
     >
       {!imgFailed ? (
