@@ -41,10 +41,10 @@ export const PlayerTableZone: React.FC<PlayerTableZoneProps> = ({
     <>
       <section
         aria-label="Tu mesa visible"
-        className={`mx-2.5 mt-2 rounded-2xl border p-3 transition sm:mx-4 ${
+        className={`mx-2.5 mt-2 rounded-2xl border p-3 backdrop-blur-xs transition sm:mx-4 ${
           isHumanMainTurn
-            ? 'border-amber-400/70 bg-[#11231c] card-elevated'
-            : 'border-emerald-900/70 bg-[#0d1b15]'
+            ? 'border-amber-400/70 bg-[#11231c]/82 card-elevated'
+            : 'border-emerald-900/70 bg-[#0d1b15]/78'
         }`}
       >
         {/* Cabecera de tu mesa */}

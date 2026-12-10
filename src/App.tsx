@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Box, Layers } from 'lucide-react';
 import { CardCollectionModal } from './components/CardCollectionModal.tsx';
 import { GameLogDrawer } from './components/GameLogDrawer.tsx';
 import { GameModalsHub, InspectedCardContext } from './components/modals/GameModalsHub.tsx';
@@ -9,6 +10,7 @@ import { RivalStrip } from './components/RivalStrip.tsx';
 import { RulesModal } from './components/RulesModal.tsx';
 import { StartScreen } from './components/StartScreen.tsx';
 import { TableCenterBar } from './components/TableCenterBar.tsx';
+import { TableScene3D } from './components/TableScene3D.tsx';
 import { useGameController } from './hooks/useGameController.ts';
 
 export const App: React.FC = () => {
@@ -35,6 +37,26 @@ export const App: React.FC = () => {
   const [isRulesOpen, setIsRulesOpen] = useState(false);
   const [isCollectionOpen, setIsCollectionOpen] = useState(false);
   const [inspectedCard, setInspectedCard] = useState<InspectedCardContext | null>(null);
+  const [is3DMode, setIs3DMode] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('murcielagos_3d_mode');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggle3DMode = () => {
+    setIs3DMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('murcielagos_3d_mode', String(next));
+      } catch {
+        // Ignorar errores de almacenamiento privado
+      }
+      return next;
+    });
+  };
 
   const isInMatch = Boolean(gameState && humanPlayer && activePlayer);
 
@@ -66,22 +88,54 @@ export const App: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.28 }}
-            className="canopy-surface flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden"
+            className={`relative flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden ${
+              is3DMode ? 'bg-transparent' : 'canopy-surface'
+            }`}
           >
+            {/* Escenario 3D interactivo de fondo (se desmonta en modo 2D ligero) */}
+            {is3DMode && <TableScene3D state={gameState!} />}
+
             {/* Columna principal del tablero mobile-first */}
-            <main className="flex min-w-0 flex-1 flex-col justify-between lg:overflow-y-auto">
+            <main className="relative z-10 flex min-w-0 flex-1 flex-col justify-between lg:overflow-y-auto">
               <div>
-                {/* Barra superior accesible con h1 único en partida */}
-                <header className="flex items-center justify-between gap-2 border-b border-emerald-900/60 bg-[#08100d]/90 px-3 py-2 sm:px-4">
+                {/* Barra superior accesible con h1 único en partida y toggle 3D / 2D */}
+                <header className="flex items-center justify-between gap-2 border-b border-emerald-900/60 bg-[#08100d]/85 px-3 py-2 backdrop-blur-xs sm:px-4">
                   <h1 className="truncate font-display text-sm font-bold text-amber-300 sm:text-base">
                     Murciélagos de la Fruta
                   </h1>
-                  <div className="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap">
-                    <span className="font-mono text-[11px] text-emerald-300">
+                  <div className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap sm:gap-2">
+                    <button
+                      id="btn-toggle-3d-mode"
+                      type="button"
+                      onClick={toggle3DMode}
+                      title={
+                        is3DMode
+                          ? 'Cambiar a modo 2D ligero para ahorrar batería'
+                          : 'Activar escenario interactivo 3D'
+                      }
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                        is3DMode
+                          ? 'border-amber-400/70 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                          : 'border-emerald-700/70 bg-emerald-950/80 text-emerald-200 hover:bg-emerald-900/80'
+                      }`}
+                    >
+                      {is3DMode ? (
+                        <>
+                          <Box className="h-3.5 w-3.5" />
+                          <span>3D</span>
+                        </>
+                      ) : (
+                        <>
+                          <Layers className="h-3.5 w-3.5" />
+                          <span>2D ligero</span>
+                        </>
+                      )}
+                    </button>
+                    <span className="hidden font-mono text-[11px] text-emerald-300 sm:inline">
                       Ronda {gameState!.roundNumber}
                     </span>
-                    <span className="rounded-md bg-emerald-950 px-2 py-0.5 font-semibold text-amber-200">
-                      Turno: {activePlayer!.name}
+                    <span className="rounded-md bg-emerald-950/90 px-2 py-0.5 font-semibold text-amber-200">
+                      {activePlayer!.name}
                     </span>
                   </div>
                 </header>
@@ -172,11 +226,13 @@ export const App: React.FC = () => {
             </main>
 
             {/* Registro de Eventos (Game Log) */}
-            <GameLogDrawer
-              entries={gameState!.log}
-              isOpenMobile={isLogOpenMobile}
-              onCloseMobile={() => setIsLogOpenMobile(false)}
-            />
+            <div className="relative z-10 flex">
+              <GameLogDrawer
+                entries={gameState!.log}
+                isOpenMobile={isLogOpenMobile}
+                onCloseMobile={() => setIsLogOpenMobile(false)}
+              />
+            </div>
 
             {/* Hub de Modales Interactivos (Reacciones, Selección de Objetivos, Blender, Fin de Partida) */}
             <GameModalsHub

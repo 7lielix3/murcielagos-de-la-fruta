@@ -50,8 +50,8 @@ export const RivalStrip: React.FC<RivalStripProps> = ({
               bots.length === 3 && idx === 2 ? 'col-span-2 sm:col-span-1' : ''
             } ${
               isTurn || isResponding
-                ? 'border-amber-400/80 bg-[#152a21] shadow-md'
-                : 'border-emerald-900/70 bg-[#0e1c16]'
+                ? 'border-amber-400/80 bg-[#152a21]/82 backdrop-blur-xs shadow-md'
+                : 'border-emerald-900/70 bg-[#0e1c16]/78 backdrop-blur-xs'
             }`}
           >
             {/* Cabecera Avatar + Nombre + Puntos */}
